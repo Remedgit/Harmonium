@@ -61,8 +61,9 @@ final class HaritongRuntime {
     private var lastSampleCpuNs: UInt64 = 0
     private var lastSampleFrames: UInt64 = 0
     private let lifecycleQueue = DispatchQueue(label: "tejat.Haritong.lifecycle", qos: .userInitiated)
+    private let consoleInputQueue = DispatchQueue(label: "tejat.Haritong.consoleInput", qos: .userInitiated)
 
-    private static let maxConsoleCharacters = 32_000
+    private static let maxConsoleCharacters = 80_000
 
     init(settings: HarmonySettings, storage: HarmonyStorage) {
         self.settings = settings
@@ -383,6 +384,33 @@ final class HaritongRuntime {
         }
     }
 
+    /// Sends raw bytes to the guest's `ttyS0` serial console (root `/system/bin/sh`).
+    func sendConsoleBytes(_ bytes: [UInt8]) {
+        guard phase == .booting || phase == .running, !bytes.isEmpty else { return }
+        consoleInputQueue.async {
+            bytes.withUnsafeBytes { raw in
+                guard let base = raw.baseAddress else { return }
+                _ = kernarium_runtime_loader_send_console_input(base, raw.count)
+            }
+        }
+    }
+
+    func sendConsoleText(_ text: String) {
+        sendConsoleBytes(Array(text.utf8))
+    }
+
+    func sendShellCommand(_ command: String) {
+        sendConsoleText(command + "\n")
+    }
+
+    func sendCtrlC() {
+        sendConsoleBytes([0x03])
+    }
+
+    func clearConsole() {
+        consoleText = ""
+    }
+
     func clearError() {
         if case .failed = phase {
             phase = .idle
@@ -390,10 +418,60 @@ final class HaritongRuntime {
     }
 
     private func appendConsole(_ chunk: String) {
-        consoleText.append(chunk)
+        let cleaned = Self.sanitizeConsoleChunk(chunk)
+        guard !cleaned.isEmpty else { return }
+        consoleText.append(cleaned)
         if consoleText.count > Self.maxConsoleCharacters {
             consoleText.removeFirst(consoleText.count - Self.maxConsoleCharacters)
         }
+    }
+
+    /// Strips ANSI CSI/OSC escape sequences and normalizes CRLF for clean terminal display.
+    private static func sanitizeConsoleChunk(_ raw: String) -> String {
+        var result = ""
+        result.reserveCapacity(raw.count)
+        let scalars = Array(raw.unicodeScalars)
+        var i = 0
+        while i < scalars.count {
+            let s = scalars[i]
+            if s.value == 0x1B { // ESC
+                i += 1
+                if i < scalars.count {
+                    let next = scalars[i].value
+                    if next == 0x5B { // CSI: ESC [ ... final byte 0x40..0x7E
+                        i += 1
+                        while i < scalars.count {
+                            let c = scalars[i].value
+                            i += 1
+                            if c >= 0x40 && c <= 0x7E { break }
+                        }
+                        continue
+                    } else if next == 0x5D { // OSC: ESC ] ... BEL or ST
+                        i += 1
+                        while i < scalars.count {
+                            let c = scalars[i].value
+                            i += 1
+                            if c == 0x07 { break }
+                            if c == 0x1B && i < scalars.count && scalars[i].value == 0x5C {
+                                i += 1
+                                break
+                            }
+                        }
+                        continue
+                    }
+                }
+                continue
+            } else if s.value == 0x0D { // CR
+                i += 1
+                continue
+            } else if s.value == 0x00 || s.value == 0x07 {
+                i += 1
+                continue
+            }
+            result.unicodeScalars.append(s)
+            i += 1
+        }
+        return result
     }
 
     private func startStatsPolling() {

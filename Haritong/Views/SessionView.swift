@@ -59,7 +59,7 @@ struct SessionView: View {
             }
         }
         .sheet(isPresented: $showConsole) {
-            ConsoleSheetView()
+            RootShellSheet()
         }
         .sheet(isPresented: $showSettings) {
             SettingsView()
@@ -121,7 +121,7 @@ struct SessionView: View {
                         runtime.pressKey(.home)
                     }
                     Divider().background(.white.opacity(0.25))
-                    sideKeyButton(icon: "terminal.fill", label: "日志") {
+                    sideKeyButton(icon: "terminal.fill", label: "Shell") {
                         showConsole = true
                     }
                     sideKeyButton(icon: "gearshape.fill", label: "设置") {
@@ -167,36 +167,6 @@ struct SessionView: View {
             }
             .foregroundStyle(tint)
             .frame(width: 44, height: 36)
-        }
-    }
-}
-
-private struct ConsoleSheetView: View {
-    @Environment(HaritongRuntime.self) private var runtime
-    @Environment(\.dismiss) private var dismiss
-
-    var body: some View {
-        NavigationStack {
-            ScrollViewReader { proxy in
-                ScrollView {
-                    Text(runtime.consoleText.isEmpty ? "暂无控制台输出" : runtime.consoleText)
-                        .font(.system(size: 11, design: .monospaced))
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .padding(12)
-                        .textSelection(.enabled)
-                        .id("bottom")
-                }
-                .onChange(of: runtime.consoleText.count) { _, _ in
-                    proxy.scrollTo("bottom", anchor: .bottom)
-                }
-            }
-            .navigationTitle("内核控制台")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .topBarTrailing) {
-                    Button("完成") { dismiss() }
-                }
-            }
         }
     }
 }
