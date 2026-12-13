@@ -51,6 +51,7 @@ final class HaritongRuntime {
     private(set) var consoleText: String = ""
     private(set) var runtimeSelected = false
     private(set) var jitAvailable = false
+    private(set) var aotLoaded = false
     private(set) var jitState: StikDebugJitState = .idle
     private(set) var stikDebugInstalled = false
     private(set) var activeResolution: (width: Int, height: Int) = (720, 1560)
@@ -259,6 +260,7 @@ final class HaritongRuntime {
 
         activeInstance = instance
         consoleText = ""
+        aotLoaded = false
         stats = HarmonyStats(engineLabel: instance.engineMode == .jit ? "JIT" : "Gadgets")
         bootStartedForSession = false
         phase = .preparing
@@ -290,15 +292,6 @@ final class HaritongRuntime {
         guard phase == .booting, !bootStartedForSession, let instance = activeInstance else { return }
         bootStartedForSession = true
         launchGuest(instance: instance, on: view, geometry: geometry)
-    }
-
-    /// Gracefully restarts HarmonyOS `display_composer_host` via `begetctl` (never `kill -9`
-    /// on `render_service` in an auto-loop, which leaks GPU contexts on rapid fold/unfold)
-    /// so HarmonyOS adopts the latest Virtio-GPU DRM mode after unfolding or folding.
-    func reapplyGuestDisplayResolution() {
-        guard phase == .running else { return }
-        lastAppliedGuestSize = activeResolution
-        sendShellCommand("begetctl service_control stop display_composer_host; sleep 0.2; begetctl service_control start display_composer_host")
     }
 
     private func launchGuest(instance: HarmonyInstance, on view: GuestMetalView, geometry: GuestDisplayGeometry) {
@@ -487,29 +480,6 @@ final class HaritongRuntime {
         }
     }
 
-    /// Sends raw bytes to the guest's `ttyS0` serial console (root `/system/bin/sh`).
-    func sendConsoleBytes(_ bytes: [UInt8]) {
-        guard phase == .booting || phase == .running, !bytes.isEmpty else { return }
-        consoleInputQueue.async {
-            bytes.withUnsafeBytes { raw in
-                guard let base = raw.baseAddress else { return }
-                _ = kernarium_runtime_loader_send_console_input(base, raw.count)
-            }
-        }
-    }
-
-    func sendConsoleText(_ text: String) {
-        sendConsoleBytes(Array(text.utf8))
-    }
-
-    func sendShellCommand(_ command: String) {
-        sendConsoleText(command + "\n")
-    }
-
-    func sendCtrlC() {
-        sendConsoleBytes([0x03])
-    }
-
     func clearConsole() {
         consoleText = ""
     }
@@ -523,6 +493,12 @@ final class HaritongRuntime {
     private func appendConsole(_ chunk: String) {
         let cleaned = Self.sanitizeConsoleChunk(chunk)
         guard !cleaned.isEmpty else { return }
+        if cleaned.contains("[Haritong-AOT] LOADED") {
+            aotLoaded = true
+            stats.engineLabel = jitAvailable ? "JIT+AOT" : "AOT"
+        } else if cleaned.contains("[Haritong-AOT] FAILED") || cleaned.contains("[Haritong-AOT] NONE") {
+            aotLoaded = false
+        }
         consoleText.append(cleaned)
         if consoleText.count > Self.maxConsoleCharacters {
             consoleText.removeFirst(consoleText.count - Self.maxConsoleCharacters)

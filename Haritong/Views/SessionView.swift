@@ -59,7 +59,7 @@ struct SessionView: View {
             }
         }
         .sheet(isPresented: $showConsole) {
-            RootShellSheet()
+            SerialLogSheet()
         }
         .sheet(isPresented: $showSettings) {
             SettingsView()
@@ -70,6 +70,7 @@ struct SessionView: View {
         HStack(spacing: 10) {
             Text(runtime.stats.engineLabel)
                 .fontWeight(.semibold)
+                .foregroundStyle(runtime.aotLoaded ? Color.green : Color.white)
             Text("\(runtime.activeResolution.width)×\(runtime.activeResolution.height)")
             Text("\(runtime.stats.fps) FPS")
             Text("CPU \(runtime.stats.cpuPercent)%")
@@ -129,10 +130,7 @@ struct SessionView: View {
                         runtime.pressKey(.home)
                     }
                     Divider().background(.white.opacity(0.25))
-                    sideKeyButton(icon: "arrow.up.left.and.arrow.down.right", label: "适配") {
-                        runtime.reapplyGuestDisplayResolution()
-                    }
-                    sideKeyButton(icon: "terminal.fill", label: "Shell") {
+                    sideKeyButton(icon: "terminal.fill", label: "日志") {
                         showConsole = true
                     }
                     sideKeyButton(icon: "gearshape.fill", label: "设置") {
