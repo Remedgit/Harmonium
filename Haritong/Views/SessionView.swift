@@ -27,7 +27,7 @@ struct SessionView: View {
             }
             .ignoresSafeArea()
 
-            if runtime.phase == .preparing || runtime.phase == .booting {
+            if runtime.phase == .preparing || runtime.phase == .booting || runtime.phase == .suspending {
                 bootingOverlay
             }
 
@@ -89,10 +89,18 @@ struct SessionView: View {
             ProgressView()
                 .controlSize(.large)
                 .tint(.white)
-            Text(runtime.phase == .preparing ? "正在初始化数据分区" : "正在启动 \(runtime.activeInstance?.name ?? "HarmonyOS 7.0")")
+            Text(
+                runtime.phase == .suspending
+                    ? "正在保存 RAM（休眠挂起）…"
+                    : (runtime.phase == .preparing ? "正在初始化数据分区" : "正在启动 \(runtime.activeInstance?.name ?? "HarmonyOS 7.0")")
+            )
                 .font(.headline)
                 .foregroundStyle(.white)
-            Text("首次启动加载桌面与着色器耗时约 1–2 分钟")
+            Text(
+                runtime.phase == .suspending
+                    ? "保存完成后将返回主页，下次可快速热启动"
+                    : "首次启动加载桌面与着色器耗时约 1–2 分钟"
+            )
                 .font(.caption)
                 .foregroundStyle(.white.opacity(0.72))
         }
@@ -129,6 +137,11 @@ struct SessionView: View {
                     }
                     sideKeyButton(icon: "gearshape.fill", label: "设置") {
                         showSettings = true
+                    }
+                    if runtime.activeInstance?.isWarmResumeEnabled == true {
+                        sideKeyButton(icon: "pause.circle.fill", label: "挂起", tint: .orange) {
+                            runtime.requestCloseOrSuspend()
+                        }
                     }
                     sideKeyButton(icon: "stop.circle.fill", label: "关机", tint: .red) {
                         runtime.requestStop()

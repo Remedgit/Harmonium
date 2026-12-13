@@ -171,7 +171,8 @@ final class HarmonyStorage {
         memoryMiB: Int,
         processorCount: Int,
         displayPreset: HarmonyDisplayPreset,
-        engineMode: HarmonyEngineMode
+        engineMode: HarmonyEngineMode,
+        warmResumeEnabled: Bool = true
     ) async throws -> HarmonyInstance {
         let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
         let finalName = trimmed.isEmpty ? "HarmonyOS \(instances.count + 1)" : trimmed
@@ -184,6 +185,7 @@ final class HarmonyStorage {
             processorCount: processorCount,
             displayPreset: displayPreset,
             engineMode: engineMode,
+            warmResumeEnabled: warmResumeEnabled,
             createdAt: Date()
         )
         try await ensureInstanceDisks(for: instance, reset: true)

@@ -9,13 +9,15 @@ enum HarmonyRunPhase: Equatable {
     case preparing
     case booting
     case running
+    case suspending
+    case suspended
     case stopping
     case failed(String)
 
     var isActive: Bool {
         switch self {
-        case .preparing, .booting, .running, .stopping: true
-        case .idle, .failed: false
+        case .preparing, .booting, .running, .suspending, .stopping: true
+        case .idle, .suspended, .failed: false
         }
     }
 }
@@ -202,6 +204,49 @@ final class HaritongRuntime {
 
     func requestStart(instance: HarmonyInstance) {
         guard !phase.isActive else { return }
+
+        // Instant warm resume if this exact instance is hibernated in RAM-on-disk.
+        if phase == .suspended && activeInstance?.id == instance.id {
+            activeInstance = instance
+            phase = .running
+            lifecycleQueue.async {
+                kernarium_runtime_loader_resume()
+            }
+            return
+        }
+
+        // If another instance is suspended, shut it down cleanly before booting the new one.
+        if phase == .suspended {
+            forceStopSuspendedThenStart(instance: instance)
+            return
+        }
+
+        startFresh(instance: instance)
+    }
+
+    private func forceStopSuspendedThenStart(instance: HarmonyInstance) {
+        phase = .stopping
+        lifecycleQueue.async { [weak self] in
+            kernarium_runtime_loader_resume()
+            var settle = kernarium_runtime_settle()
+            settle.struct_size = UInt32(MemoryLayout<kernarium_runtime_settle>.size)
+            _ = kernarium_runtime_loader_sync(&settle)
+            kernarium_runtime_loader_request_stop()
+            Task { @MainActor [weak self] in
+                guard let self else { return }
+                // Wait briefly for the previous guest thread to return to idle.
+                for _ in 0..<40 {
+                    if self.phase == .idle { break }
+                    try? await Task.sleep(for: .milliseconds(100))
+                }
+                if self.phase == .idle {
+                    self.startFresh(instance: instance)
+                }
+            }
+        }
+    }
+
+    private func startFresh(instance: HarmonyInstance) {
         guard let pkg = storage.package(for: instance) else {
             phase = .failed("未找到该模拟器关联的系统包，请重新导入。")
             return
@@ -370,7 +415,38 @@ final class HaritongRuntime {
         thread.start()
     }
 
+    /// Closes the emulator view: if `warmResumeEnabled` is on for this instance,
+    /// hibernates RAM to disk (`quiesce`) so reopening resumes in ~1–2 seconds;
+    /// otherwise performs a full shutdown.
+    func requestCloseOrSuspend() {
+        if activeInstance?.isWarmResumeEnabled == true && phase == .running {
+            phase = .suspending
+            lifecycleQueue.async { [weak self] in
+                var settle = kernarium_runtime_settle()
+                settle.struct_size = UInt32(MemoryLayout<kernarium_runtime_settle>.size)
+                _ = kernarium_runtime_loader_quiesce(&settle)
+                Task { @MainActor [weak self] in
+                    guard let self, self.phase == .suspending else { return }
+                    self.phase = .suspended
+                }
+            }
+            return
+        }
+        requestStop()
+    }
+
     func requestStop() {
+        if phase == .suspended {
+            phase = .stopping
+            lifecycleQueue.async {
+                kernarium_runtime_loader_resume()
+                var settle = kernarium_runtime_settle()
+                settle.struct_size = UInt32(MemoryLayout<kernarium_runtime_settle>.size)
+                _ = kernarium_runtime_loader_sync(&settle)
+                kernarium_runtime_loader_request_stop()
+            }
+            return
+        }
         guard phase == .booting || phase == .running else {
             if phase == .preparing { phase = .idle }
             return
@@ -386,11 +462,16 @@ final class HaritongRuntime {
 
     func handleBackgroundTransition(isBackground: Bool) {
         guard phase == .booting || phase == .running else { return }
+        let hibernateOnBackground = activeInstance?.isWarmResumeEnabled ?? true
         lifecycleQueue.async {
             if isBackground {
                 var settle = kernarium_runtime_settle()
                 settle.struct_size = UInt32(MemoryLayout<kernarium_runtime_settle>.size)
-                _ = kernarium_runtime_loader_quiesce_resident(&settle)
+                if hibernateOnBackground {
+                    _ = kernarium_runtime_loader_quiesce(&settle)
+                } else {
+                    _ = kernarium_runtime_loader_quiesce_resident(&settle)
+                }
             } else {
                 kernarium_runtime_loader_resume()
             }

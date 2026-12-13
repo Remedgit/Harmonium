@@ -158,7 +158,12 @@ struct HarmonyInstance: Identifiable, Codable, Equatable, Sendable {
     var processorCount: Int
     var displayPreset: HarmonyDisplayPreset
     var engineMode: HarmonyEngineMode
+    var warmResumeEnabled: Bool?
     var createdAt: Date
+
+    var isWarmResumeEnabled: Bool {
+        warmResumeEnabled ?? true
+    }
 }
 
 struct HostMemoryInfo: Equatable, Sendable {

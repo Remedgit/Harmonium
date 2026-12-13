@@ -15,6 +15,7 @@ struct InstanceEditorSheet: View {
     @State private var processorCount: Int = 4
     @State private var displayPreset: HarmonyDisplayPreset = .adaptiveFill
     @State private var engineMode: HarmonyEngineMode = .auto
+    @State private var warmResumeEnabled: Bool = true
     @State private var isSaving = false
     @State private var errorMessage: String?
 
@@ -88,6 +89,8 @@ struct InstanceEditorSheet: View {
                             Text(mode.title).tag(mode)
                         }
                     }
+
+                    Toggle("关闭时保存 RAM（热启动）", isOn: $warmResumeEnabled)
                 } header: {
                     Text("硬件与显示")
                 } footer: {
@@ -100,6 +103,7 @@ struct InstanceEditorSheet: View {
                     ))
                     VStack(alignment: .leading, spacing: 4) {
                         Text("应用可用最大内存：\(hostMem.processLimitText)；预计宿主 GPU 显存预算：\(gpuBudgetMiB) MiB。")
+                        Text("开启热启动后，关闭模拟器或切后台时会将当前 RAM 压缩保存至磁盘，下次启动约 1–2 秒恢复（应用被彻底划掉后需重新冷启动）。")
                         if gpuBudgetMiB > 0 && gpuBudgetMiB < 768 {
                             Text("提示：当前 GPU 显存预算偏低（< 768 MiB），PC 二合一或高分辨率下容易触发显存不足（0x1201）导致闪烁或黑屏，建议调低客户机内存至 3072–3584 MiB。")
                                 .foregroundStyle(.orange)
@@ -145,6 +149,7 @@ struct InstanceEditorSheet: View {
             processorCount = min(max(inst.processorCount, 1), runtime.settings.maxProcessorCount)
             displayPreset = inst.displayPreset
             engineMode = inst.engineMode
+            warmResumeEnabled = inst.isWarmResumeEnabled
         } else {
             let nextIndex = runtime.storage.instances.count + 1
             let chosenPkg = preselectedPackage ?? runtime.storage.packages.first
@@ -156,6 +161,7 @@ struct InstanceEditorSheet: View {
             processorCount = runtime.settings.processorCount
             displayPreset = runtime.settings.displayPreset
             engineMode = runtime.settings.engineMode
+            warmResumeEnabled = true
         }
     }
 
@@ -168,6 +174,7 @@ struct InstanceEditorSheet: View {
             existing.processorCount = processorCount
             existing.displayPreset = displayPreset
             existing.engineMode = engineMode
+            existing.warmResumeEnabled = warmResumeEnabled
             runtime.storage.updateInstance(existing)
             dismiss()
             return
@@ -189,7 +196,8 @@ struct InstanceEditorSheet: View {
                     memoryMiB: memoryMiB,
                     processorCount: processorCount,
                     displayPreset: displayPreset,
-                    engineMode: engineMode
+                    engineMode: engineMode,
+                    warmResumeEnabled: warmResumeEnabled
                 )
                 dismiss()
             } catch {

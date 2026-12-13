@@ -347,6 +347,7 @@ struct HomeView: View {
         let pkg = runtime.storage.package(for: instance)
         let ready = pkg.map { runtime.storage.isPackageValid($0) } ?? false
         let usedBytes = runtime.storage.userdataAllocatedBytes(for: instance)
+        let isSuspended = runtime.phase == .suspended && runtime.activeInstance?.id == instance.id
 
         return VStack(alignment: .leading, spacing: 14) {
             HStack(spacing: 12) {
@@ -376,6 +377,14 @@ struct HomeView: View {
                 Spacer()
 
                 Menu {
+                    if isSuspended {
+                        Button(role: .destructive) {
+                            runtime.requestStop()
+                        } label: {
+                            Label("彻底关机（清除挂起 RAM）", systemImage: "stop.circle")
+                        }
+                        Divider()
+                    }
                     Button {
                         editingInstance = instance
                     } label: {
@@ -410,20 +419,27 @@ struct HomeView: View {
             }
 
             HStack(spacing: 10) {
-                Text(instance.displayPreset.title)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+                if isSuspended {
+                    Text("已保存 RAM · 可热启动")
+                        .font(.caption.weight(.medium))
+                        .foregroundStyle(.green)
+                } else {
+                    Text(instance.displayPreset.title)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
                 Spacer()
                 Button {
                     runtime.clearError()
                     runtime.requestStart(instance: instance)
                 } label: {
-                    Label("启动", systemImage: "play.fill")
+                    Label(isSuspended ? "热启动" : "启动", systemImage: isSuspended ? "bolt.fill" : "play.fill")
                         .font(.subheadline.weight(.semibold))
                         .padding(.horizontal, 14)
                         .padding(.vertical, 6)
                 }
                 .buttonStyle(.borderedProminent)
+                .tint(isSuspended ? .green : .blue)
                 .disabled(!ready || runtime.storage.isWorking || runtime.phase.isActive)
             }
         }
