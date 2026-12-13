@@ -1,24 +1,17 @@
-//
-//  ContentView.swift
-//  Haritong
-//
-//  Created by Remedgit on 2026/12/13.
-//
-
+// SPDX-License-Identifier: GPL-2.0-or-later
 import SwiftUI
 
 struct ContentView: View {
-    var body: some View {
-        VStack {
-            Image(systemName: "globe")
-                .imageScale(.large)
-                .foregroundStyle(.tint)
-            Text("Hello, world!")
-        }
-        .padding()
-    }
-}
+    @Environment(HaritongRuntime.self) private var runtime
 
-#Preview {
-    ContentView()
+    var body: some View {
+        Group {
+            if runtime.phase.isActive {
+                SessionView()
+            } else {
+                HomeView()
+            }
+        }
+        .animation(.easeInOut(duration: 0.2), value: runtime.phase.isActive)
+    }
 }
