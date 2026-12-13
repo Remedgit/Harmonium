@@ -7,6 +7,7 @@ struct SessionView: View {
     @Environment(\.scenePhase) private var scenePhase
 
     @State private var sideKeysOpen = false
+    @State private var toolbarHidden = false
     @State private var showConsole = false
     @State private var showSettings = false
 
@@ -42,8 +43,12 @@ struct SessionView: View {
 
             HStack {
                 Spacer()
-                sideKeysControl
-                    .padding(.trailing, 10)
+                if toolbarHidden {
+                    hiddenToolbarHandle
+                } else {
+                    sideKeysControl
+                        .padding(.trailing, 10)
+                }
             }
         }
         .statusBarHidden(true)
@@ -141,6 +146,12 @@ struct SessionView: View {
                             runtime.requestCloseOrSuspend()
                         }
                     }
+                    sideKeyButton(icon: "eye.slash.fill", label: "隐藏") {
+                        withAnimation(.snappy) {
+                            sideKeysOpen = false
+                            toolbarHidden = true
+                        }
+                    }
                     sideKeyButton(icon: "stop.circle.fill", label: "关机", tint: .red) {
                         runtime.requestStop()
                     }
@@ -164,6 +175,35 @@ struct SessionView: View {
             }
             .accessibilityLabel(sideKeysOpen ? "收起侧边键" : "展开侧边键")
         }
+    }
+
+    private var hiddenToolbarHandle: some View {
+        ZStack(alignment: .trailing) {
+            Color.clear
+                .frame(width: 24, height: 72)
+                .contentShape(Rectangle())
+            Capsule()
+                .fill(.white.opacity(0.32))
+                .frame(width: 4, height: 42)
+                .padding(.trailing, 2)
+        }
+        .onTapGesture {
+            withAnimation(.snappy) {
+                toolbarHidden = false
+            }
+        }
+        .gesture(
+            DragGesture(minimumDistance: 12)
+                .onEnded { value in
+                    if value.translation.width < -12 {
+                        withAnimation(.snappy) {
+                            toolbarHidden = false
+                            sideKeysOpen = true
+                        }
+                    }
+                }
+        )
+        .accessibilityLabel("显示工具栏")
     }
 
     private func sideKeyButton(
