@@ -239,13 +239,6 @@ final class HaritongRuntime {
         let evenH = max(640, Int(geometry.pixelSize.height) & ~1)
         if preset.autoResizeGuest {
             activeResolution = (evenW, evenH)
-            if phase == .running && lastAppliedGuestSize.width > 0 {
-                let dw = abs(evenW - lastAppliedGuestSize.width)
-                let dh = abs(evenH - lastAppliedGuestSize.height)
-                if dw >= 64 || dh >= 64 {
-                    scheduleHarmonyDisplayReapply(targetWidth: evenW, targetHeight: evenH)
-                }
-            }
         } else if let fixed = preset.fixedSize {
             activeResolution = (Int(fixed.width), Int(fixed.height))
         }
@@ -254,27 +247,13 @@ final class HaritongRuntime {
         launchGuest(instance: instance, on: view, geometry: geometry)
     }
 
-    /// HarmonyOS `display_composer_host` / `render_service` ignores in-place DRM mode
-    /// changes on an already-connected primary display when a foldable iPhone unfolds or
-    /// folds. After Virtio-GPU updates the Linux DRM preferred mode, restarting the
-    /// display services via `ttyS0` makes HarmonyOS adopt the new unfolded geometry
-    /// cleanly without rebooting or losing running apps.
+    /// Gracefully restarts HarmonyOS `display_composer_host` via `begetctl` (never `kill -9`
+    /// on `render_service` in an auto-loop, which leaks GPU contexts on rapid fold/unfold)
+    /// so HarmonyOS adopts the latest Virtio-GPU DRM mode after unfolding or folding.
     func reapplyGuestDisplayResolution() {
         guard phase == .running else { return }
         lastAppliedGuestSize = activeResolution
-        sendShellCommand("kill -9 $(pidof display_composer_host render_service) >/dev/null 2>&1")
-    }
-
-    private func scheduleHarmonyDisplayReapply(targetWidth: Int, targetHeight: Int) {
-        foldableResizeTask?.cancel()
-        foldableResizeTask = Task { [weak self] in
-            // Wait for iOS unfold animation + native_display_ios Virtio-GPU hotplug settle.
-            try? await Task.sleep(for: .milliseconds(800))
-            guard let self, !Task.isCancelled, self.phase == .running else { return }
-            guard self.activeResolution.width == targetWidth,
-                  self.activeResolution.height == targetHeight else { return }
-            self.reapplyGuestDisplayResolution()
-        }
+        sendShellCommand("begetctl service_control stop display_composer_host; sleep 0.2; begetctl service_control start display_composer_host")
     }
 
     private func launchGuest(instance: HarmonyInstance, on view: GuestMetalView, geometry: GuestDisplayGeometry) {
