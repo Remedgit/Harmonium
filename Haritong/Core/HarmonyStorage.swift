@@ -163,6 +163,89 @@ final class HarmonyStorage {
         return pkg
     }
 
+    /// Incrementally updates an existing system package from a `.zip` archive (full or partial).
+    /// Replaces only the system files contained in the archive (`system.patched.img`, `sys_prod.patched.img`,
+    /// `vendor.patched.img`, `ramdisk.img`, `aot.bin`, `manifest.json`) without touching any instance's
+    /// `userdata.img` or `cache.img`.
+    func updateSystemPackageZip(_ pkg: HarmonyPackage, from url: URL) async throws -> (HarmonyPackage, [String]) {
+        isWorking = true
+        workProgress = 0
+        statusMessage = "正在增量更新系统包"
+        defer {
+            isWorking = false
+            workProgress = 0
+            statusMessage = nil
+        }
+
+        let targetDir = packageDirectory(for: pkg)
+        let stagingDir = targetDir.appendingPathComponent(".update_staging_\(UUID().uuidString)", isDirectory: true)
+        let allowed = Set(Self.requiredImageNames + ["manifest.json", "aot.bin"])
+
+        let extracted: [String] = try await Task.detached(priority: .userInitiated) {
+            let fm = FileManager.default
+            try fm.createDirectory(at: stagingDir, withIntermediateDirectories: true)
+            defer { try? fm.removeItem(at: stagingDir) }
+
+            let accessed = url.startAccessingSecurityScopedResource()
+            defer { if accessed { url.stopAccessingSecurityScopedResource() } }
+
+            let files = try ZipExtractor.extractMatchingFiles(
+                from: url,
+                to: stagingDir,
+                allowedFileNames: allowed
+            ) { pct, file in
+                Task { @MainActor [weak self] in
+                    self?.workProgress = pct
+                    self?.statusMessage = "正在更新 \(file)"
+                }
+            }
+
+            if files.isEmpty {
+                throw NSError(
+                    domain: "HaritongStorage",
+                    code: 21,
+                    userInfo: [NSLocalizedDescriptionKey: "压缩包中未包含可更新的系统分区文件（如 system.patched.img、sys_prod.patched.img、vendor.patched.img、ramdisk.img、aot.bin）。"]
+                )
+            }
+
+            for fileName in files {
+                let src = stagingDir.appendingPathComponent(fileName)
+                let dst = targetDir.appendingPathComponent(fileName)
+                if fm.fileExists(atPath: dst.path) {
+                    try fm.removeItem(at: dst)
+                }
+                try fm.moveItem(at: src, to: dst)
+            }
+            return files
+        }.value
+
+        var manifest: HarmonyPackageManifest?
+        let manifestURL = targetDir.appendingPathComponent("manifest.json")
+        if let data = try? Data(contentsOf: manifestURL) {
+            manifest = try? JSONDecoder().decode(HarmonyPackageManifest.self, from: data)
+        }
+
+        let aotPresent = FileManager.default.fileExists(atPath: targetDir.appendingPathComponent("aot.bin").path)
+        var updated = pkg
+        if let mName = manifest?.name, !mName.isEmpty {
+            updated.name = mName
+        }
+        if let ver = manifest?.harmonyVersion { updated.harmonyVersion = ver }
+        if let api = manifest?.apiLevel { updated.apiLevel = api }
+        if let dt = manifest?.deviceType.flatMap({ HarmonyDeviceType(rawValue: $0) }) { updated.deviceType = dt }
+        if let model = manifest?.deviceModel { updated.deviceModel = model }
+        if let rom = manifest?.romInfo { updated.romInfo = rom }
+        if let res = manifest?.defaultResolution { updated.defaultResolution = res }
+        updated.hasAot = aotPresent
+        updated.aotLibraries = aotPresent ? (manifest?.aotLibraries ?? pkg.aotLibraries) : nil
+
+        if let idx = packages.firstIndex(where: { $0.id == pkg.id }) {
+            packages[idx] = updated
+            saveRegistry()
+        }
+        return (updated, extracted)
+    }
+
     /// Creates a new independent emulator instance with its own sparse ext4 `userdata.img` and `cache.img`.
     func createInstance(
         name: String,

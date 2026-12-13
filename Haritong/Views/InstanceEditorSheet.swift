@@ -33,16 +33,9 @@ struct InstanceEditorSheet: View {
                     TextField("模拟器名称", text: $name)
                         .textInputAutocapitalization(.never)
 
-                    if isEditing {
-                        if let pkgId = selectedPackageId,
-                           let pkg = runtime.storage.packages.first(where: { $0.id == pkgId }) {
-                            LabeledContent("系统包", value: pkg.name)
-                        }
-                    } else {
-                        Picker("系统包", selection: $selectedPackageId) {
-                            ForEach(runtime.storage.packages) { pkg in
-                                Text(pkg.name).tag(Optional(pkg.id))
-                            }
+                    Picker("系统包", selection: $selectedPackageId) {
+                        ForEach(runtime.storage.packages) { pkg in
+                            Text(pkg.name).tag(Optional(pkg.id))
                         }
                     }
                 }
@@ -170,6 +163,9 @@ struct InstanceEditorSheet: View {
         if var existing = editingInstance {
             let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
             existing.name = trimmed.isEmpty ? existing.name : trimmed
+            if let pkgId = selectedPackageId {
+                existing.packageId = pkgId
+            }
             existing.memoryMiB = memoryMiB
             existing.processorCount = processorCount
             existing.displayPreset = displayPreset

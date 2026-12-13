@@ -14,6 +14,7 @@ struct HomeView: View {
     @State private var instanceToReset: HarmonyInstance?
     @State private var instanceToDelete: HarmonyInstance?
     @State private var packageToDelete: HarmonyPackage?
+    @State private var packageToUpdate: HarmonyPackage?
     @State private var alertMessage: String?
 
     var body: some View {
@@ -42,6 +43,7 @@ struct HomeView: View {
                 ToolbarItem(placement: .topBarTrailing) {
                     Menu {
                         Button {
+                            packageToUpdate = nil
                             showZipImporter = true
                         } label: {
                             Label("导入系统包 (.zip)", systemImage: "doc.zipper")
@@ -315,6 +317,7 @@ struct HomeView: View {
 
             if runtime.storage.packages.isEmpty {
                 Button {
+                    packageToUpdate = nil
                     showZipImporter = true
                 } label: {
                     Label("导入系统包 (.zip)", systemImage: "doc.zipper")
@@ -390,6 +393,14 @@ struct HomeView: View {
                     } label: {
                         Label("编辑配置", systemImage: "slider.horizontal.3")
                     }
+                    if let pkg {
+                        Button {
+                            packageToUpdate = pkg
+                            showZipImporter = true
+                        } label: {
+                            Label("增量更新系统分区 (.zip)", systemImage: "arrow.down.doc")
+                        }
+                    }
                     Button {
                         instanceToReset = instance
                     } label: {
@@ -463,6 +474,7 @@ struct HomeView: View {
                     .font(.headline)
                 Spacer()
                 Button {
+                    packageToUpdate = nil
                     showZipImporter = true
                 } label: {
                     Label("导入 (.zip)", systemImage: "doc.zipper")
@@ -518,13 +530,26 @@ struct HomeView: View {
                                     .foregroundStyle(valid ? Color.secondary : Color.orange)
                             }
                             Spacer()
-                            Button(role: .destructive) {
-                                packageToDelete = pkg
-                            } label: {
-                                Image(systemName: "trash")
-                                    .font(.subheadline)
+                            HStack(spacing: 14) {
+                                Button {
+                                    packageToUpdate = pkg
+                                    showZipImporter = true
+                                } label: {
+                                    Image(systemName: "arrow.down.doc")
+                                        .font(.subheadline)
+                                }
+                                .accessibilityLabel("增量更新系统包")
+                                .disabled(runtime.storage.isWorking || runtime.phase.isActive)
+
+                                Button(role: .destructive) {
+                                    packageToDelete = pkg
+                                } label: {
+                                    Image(systemName: "trash")
+                                        .font(.subheadline)
+                                }
+                                .accessibilityLabel("删除系统包")
+                                .disabled(runtime.storage.isWorking || runtime.phase.isActive)
                             }
-                            .disabled(runtime.storage.isWorking || runtime.phase.isActive)
                         }
                     }
                 }
@@ -556,18 +581,36 @@ struct HomeView: View {
     }
 
     private func handleZipImport(_ result: Result<[URL], Error>) {
+        let targetUpdatePkg = packageToUpdate
+        packageToUpdate = nil
+
         switch result {
         case .failure(let error):
             alertMessage = "导入失败：\(error.localizedDescription)"
         case .success(let urls):
             guard let url = urls.first else { return }
-            Task {
-                do {
-                    let pkg = try await runtime.storage.importSystemPackageZip(from: url)
-                    createPreselectedPackage = pkg
-                    showCreateSheet = true
-                } catch {
-                    alertMessage = "导入系统包失败：\(error.localizedDescription)"
+            if let targetUpdatePkg {
+                if runtime.phase == .suspended && runtime.activeInstance?.packageId == targetUpdatePkg.id {
+                    runtime.requestStop()
+                }
+                Task {
+                    do {
+                        let (updated, files) = try await runtime.storage.updateSystemPackageZip(targetUpdatePkg, from: url)
+                        let fileList = files.sorted().joined(separator: "、")
+                        alertMessage = "已增量更新系统包「\(updated.name)」：\n\(fileList)\n\n已保留所有模拟器的 userdata 与 cache 分区。"
+                    } catch {
+                        alertMessage = "增量更新失败：\(error.localizedDescription)"
+                    }
+                }
+            } else {
+                Task {
+                    do {
+                        let pkg = try await runtime.storage.importSystemPackageZip(from: url)
+                        createPreselectedPackage = pkg
+                        showCreateSheet = true
+                    } catch {
+                        alertMessage = "导入系统包失败：\(error.localizedDescription)"
+                    }
                 }
             }
         }
