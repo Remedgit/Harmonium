@@ -36,9 +36,16 @@ struct SessionView: View {
                 VStack {
                     statsCapsule
                         .padding(.top, 8)
+                        .onTapGesture {
+                            withAnimation(.snappy) {
+                                runtime.settings.showStatsOverlay = false
+                            }
+                        }
+                        .accessibilityLabel("点击隐藏性能浮窗")
                     Spacer()
+                        .allowsHitTesting(false)
                 }
-                .allowsHitTesting(false)
+                .transition(.move(edge: .top).combined(with: .opacity))
             }
 
             HStack {
@@ -144,6 +151,15 @@ struct SessionView: View {
                     if runtime.activeInstance?.isWarmResumeEnabled == true {
                         sideKeyButton(icon: "pause.circle.fill", label: "挂起", tint: .orange) {
                             runtime.requestCloseOrSuspend()
+                        }
+                    }
+                    sideKeyButton(
+                        icon: runtime.settings.showStatsOverlay ? "gauge.with.dots.needle.67percent" : "gauge.with.dots.needle.0percent",
+                        label: runtime.settings.showStatsOverlay ? "隐藏HUD" : "显示HUD",
+                        tint: runtime.settings.showStatsOverlay ? .white : .white.opacity(0.6)
+                    ) {
+                        withAnimation(.snappy) {
+                            runtime.settings.showStatsOverlay.toggle()
                         }
                     }
                     sideKeyButton(icon: "eye.slash.fill", label: "隐藏") {
