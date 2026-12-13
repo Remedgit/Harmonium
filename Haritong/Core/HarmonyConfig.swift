@@ -181,12 +181,15 @@ final class HarmonySettings {
         self.hostMemory = memInfo
 
         let recommended = memInfo.recommendedGuestMaxMiB
+        let hostCeilingAligned = (memInfo.hostCeilingMiB / 256) * 256
         let ceiling: Int
-        if recommended >= 1536 {
-            ceiling = min(4096, (recommended / 256) * 256)
+        if hostCeilingAligned >= 1536 {
+            ceiling = min(6144, max((recommended / 256) * 256, hostCeilingAligned))
+        } else if recommended >= 1536 {
+            ceiling = min(6144, (recommended / 256) * 256)
         } else {
             let physMiB = Int(memInfo.physicalMemoryBytes / (1024 * 1024))
-            ceiling = max(2048, min(4096, physMiB >= 8000 ? 4096 : 3072))
+            ceiling = max(2048, min(6144, physMiB >= 8000 ? 6144 : (physMiB >= 6000 ? 4096 : 3072)))
         }
         self.maxMemoryMiB = max(1536, ceiling)
 
