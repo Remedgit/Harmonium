@@ -92,7 +92,19 @@ struct InstanceEditorSheet: View {
                     Text("硬件与显示")
                 } footer: {
                     let hostMem = runtime.settings.hostMemory
-                    Text("应用可用最大内存：\(hostMem.processLimitText)；建议客户机上限：\(hostMem.recommendedGuestMaxMiB > 0 ? "\(hostMem.recommendedGuestMaxMiB) MiB" : "\(runtime.settings.maxMemoryMiB) MiB")。")
+                    let launchSet = kernarium_runtime_loader_launch_memory_set()
+                    let gpuBudgetMiB = Int(kernarium_runtime_loader_gpu_budget_mib(
+                        UInt32(memoryMiB),
+                        UInt32(processorCount),
+                        launchSet
+                    ))
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text("应用可用最大内存：\(hostMem.processLimitText)；预计宿主 GPU 显存预算：\(gpuBudgetMiB) MiB。")
+                        if gpuBudgetMiB > 0 && gpuBudgetMiB < 768 {
+                            Text("提示：当前 GPU 显存预算偏低（< 768 MiB），PC 二合一或高分辨率下容易触发显存不足（0x1201）导致闪烁或黑屏，建议调低客户机内存至 3072–3584 MiB。")
+                                .foregroundStyle(.orange)
+                        }
+                    }
                 }
 
                 if let errorMessage {
