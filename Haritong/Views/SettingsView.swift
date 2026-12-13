@@ -38,6 +38,12 @@ struct SettingsView: View {
                     }
 
                     Toggle("性能浮窗", isOn: $settings.showStatsOverlay)
+                    Toggle("局域网 HDC 转发 (5555)", isOn: $settings.hdcForwardEnabled)
+                    if settings.hdcForwardEnabled {
+                        let ip = HostNetworkInfo.localWiFiIPv4() ?? "未连接 Wi-Fi"
+                        LabeledContent("HDC 连接地址", value: ip == "未连接 Wi-Fi" ? ip : "\(ip):5555")
+                            .font(.subheadline.monospaced())
+                    }
                 } header: {
                     Text("默认新建配置")
                 } footer: {

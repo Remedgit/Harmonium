@@ -545,6 +545,10 @@ struct HomeView: View {
                 LabeledContent("建议客户机上限", value: "\(hostMem.recommendedGuestMaxMiB) MiB")
             }
             LabeledContent("设备物理内存", value: hostMem.physicalMemoryText)
+            if runtime.settings.hdcForwardEnabled {
+                let ip = HostNetworkInfo.localWiFiIPv4()
+                LabeledContent("局域网 HDC", value: ip.map { "\($0):5555" } ?? "未连接 Wi-Fi")
+            }
         }
         .font(.subheadline)
         .padding(18)

@@ -344,6 +344,14 @@ final class HaritongRuntime {
             }
         }
 
+        if settings.hdcForwardEnabled {
+            setenv("KERNARIUM_HOST_FORWARD", "tcp:0.0.0.0:5555-10.0.2.15:5555", 1)
+            let ip = HostNetworkInfo.localWiFiIPv4() ?? "<iPhone-IP>"
+            appendConsole("[Haritong] HDC LAN forward enabled: hdc tconn \(ip):5555\n")
+        } else {
+            unsetenv("KERNARIUM_HOST_FORWARD")
+        }
+
         appendConsole("[Haritong] Booting \(instance.name) (\(width)x\(height) @ \(dpi) DPI, \(memMiB) MiB, \(cpuCount) vCPU, userdata \(instance.userdataSize.title))...\n")
         startStatsPolling()
 

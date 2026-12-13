@@ -1,7 +1,43 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
+import Darwin
 import Foundation
 import GuestHostCore
 import Observation
+
+enum HostNetworkInfo {
+    /// Returns the device's current Wi-Fi (`en0`) IPv4 address for `hdc tconn <ip>:5555`.
+    static func localWiFiIPv4() -> String? {
+        var ifaddr: UnsafeMutablePointer<ifaddrs>?
+        guard getifaddrs(&ifaddr) == 0, let first = ifaddr else { return nil }
+        defer { freeifaddrs(ifaddr) }
+        var fallback: String?
+        var ptr: UnsafeMutablePointer<ifaddrs>? = first
+        while let current = ptr {
+            let flags = Int32(current.pointee.ifa_flags)
+            let isUp = (flags & (IFF_UP | IFF_RUNNING)) == (IFF_UP | IFF_RUNNING)
+            let isLoopback = (flags & IFF_LOOPBACK) != 0
+            if isUp && !isLoopback,
+               let addr = current.pointee.ifa_addr,
+               addr.pointee.sa_family == UInt8(AF_INET) {
+                var hostname = [CChar](repeating: 0, count: Int(NI_MAXHOST))
+                if getnameinfo(addr, socklen_t(addr.pointee.sa_len),
+                               &hostname, socklen_t(hostname.count),
+                               nil, 0, NI_NUMERICHOST) == 0 {
+                    let ip = String(cString: hostname)
+                    let name = String(cString: current.pointee.ifa_name)
+                    if name == "en0" {
+                        return ip
+                    }
+                    if fallback == nil {
+                        fallback = ip
+                    }
+                }
+            }
+            ptr = current.pointee.ifa_next
+        }
+        return fallback
+    }
+}
 
 enum HarmonyEngineMode: String, CaseIterable, Identifiable, Codable, Sendable {
     case auto = "auto"
@@ -221,6 +257,9 @@ final class HarmonySettings {
     var showStatsOverlay: Bool {
         didSet { defaults.set(showStatsOverlay, forKey: Keys.showStatsOverlay) }
     }
+    var hdcForwardEnabled: Bool {
+        didSet { defaults.set(hdcForwardEnabled, forKey: Keys.hdcForwardEnabled) }
+    }
 
     let hostMemory: HostMemoryInfo
     let maxMemoryMiB: Int
@@ -233,6 +272,7 @@ final class HarmonySettings {
         static let displayPreset = "haritong.displayPreset"
         static let engineMode = "haritong.engineMode"
         static let showStatsOverlay = "haritong.showStatsOverlay"
+        static let hdcForwardEnabled = "haritong.hdcForwardEnabled"
     }
 
     init() {
@@ -280,6 +320,12 @@ final class HarmonySettings {
             self.showStatsOverlay = defaults.bool(forKey: Keys.showStatsOverlay)
         } else {
             self.showStatsOverlay = true
+        }
+
+        if defaults.object(forKey: Keys.hdcForwardEnabled) != nil {
+            self.hdcForwardEnabled = defaults.bool(forKey: Keys.hdcForwardEnabled)
+        } else {
+            self.hdcForwardEnabled = true
         }
     }
 }

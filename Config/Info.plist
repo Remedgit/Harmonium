@@ -14,6 +14,8 @@
 	</array>
 	<key>LSSupportsOpeningDocumentsInPlace</key>
 	<true/>
+	<key>NSLocalNetworkUsageDescription</key>
+	<string>允许局域网内的电脑通过 HDC（端口 5555）连接并调试本机运行的 HarmonyOS 模拟器。</string>
 	<key>UIFileSharingEnabled</key>
 	<true/>
 	<key>UIRequiresFullScreen</key>
