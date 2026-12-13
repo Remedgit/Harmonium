@@ -49,7 +49,7 @@ if [[ ! -d "${APP_PATH}" ]]; then
 fi
 
 echo "==> Verifying embedded frameworks..."
-for fw in KRuntime_Harmony_6_18_4K.framework KosmicKrisp.framework MesaEGL.framework MesaGallium.framework; do
+for fw in KRuntime_Harmony_6_18_4K.framework UmlArm64Aot.framework KosmicKrisp.framework MesaEGL.framework MesaGallium.framework; do
   if [[ ! -d "${APP_PATH}/Frameworks/${fw}" ]]; then
     echo "Error: missing embedded framework ${fw} in ${APP_PATH}/Frameworks/" >&2
     exit 1

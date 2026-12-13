@@ -255,7 +255,7 @@ final class HaritongRuntime {
         let fixed = preset.fixedSize
         let width = fixed?.width ?? UInt32(max(360, Int(geometry.pixelSize.width) & ~1))
         let height = fixed?.height ?? UInt32(max(640, Int(geometry.pixelSize.height) & ~1))
-        let dpi: UInt32 = fixed?.dpi ?? (preset == .adaptiveFill ? 300 : UInt32(geometry.dotsPerInch))
+        let dpi: UInt32 = fixed?.dpi ?? (preset == .adaptiveFill ? 300 : (preset == .performanceFill ? 216 : UInt32(geometry.dotsPerInch)))
         let memMiB = UInt32(instance.memoryMiB)
         let cpuCount = UInt32(instance.processorCount)
         let autoResize: UInt32 = preset.autoResizeGuest ? 1 : 0
@@ -323,6 +323,10 @@ final class HaritongRuntime {
                     boot.guest_memory_mib = memMiB
                     boot.guest_processor_count = cpuCount
                     boot.auto_resize_guest = autoResize
+                    let launchMem = kernarium_runtime_loader_launch_memory_set()
+                    boot.gpu_budget_application_mib = launchMem.application_mib
+                    boot.gpu_budget_engine_mib = launchMem.engine_mib
+                    boot.gpu_budget_headroom_mib = launchMem.headroom_mib
                     boot.rootfs_path = imagesPtr
                     boot.overlay_path = instancePtr
                     boot.use_jit = engineValue
