@@ -65,6 +65,12 @@ final class HarmonyStorage {
         }
     }
 
+    func hasAotBlob(for package: HarmonyPackage) -> Bool {
+        let path = packageDirectory(for: package).appendingPathComponent("aot.bin").path
+        let size = (try? FileManager.default.attributesOfItem(atPath: path)[.size] as? NSNumber)?.int64Value ?? 0
+        return FileManager.default.fileExists(atPath: path) && size > 0
+    }
+
     func userdataAllocatedBytes(for instance: HarmonyInstance) -> Int64 {
         let ud = instanceDirectory(for: instance).appendingPathComponent("userdata.img")
         guard let vals = try? ud.resourceValues(forKeys: [.fileAllocatedSizeKey, .totalFileAllocatedSizeKey]) else {
@@ -92,7 +98,7 @@ final class HarmonyStorage {
         let pkgId = UUID()
         let folderName = pkgId.uuidString
         let targetDir = packagesDirectory.appendingPathComponent(folderName, isDirectory: true)
-        let allowed = Set(Self.requiredImageNames + ["manifest.json"])
+        let allowed = Set(Self.requiredImageNames + ["manifest.json", "aot.bin"])
 
         let extracted: [String] = try await Task.detached(priority: .userInitiated) {
             let accessed = url.startAccessingSecurityScopedResource()

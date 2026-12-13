@@ -45,7 +45,13 @@ for f in "${REQUIRED[@]}"; do
   ln -s "$(cd "${SRC_DIR}" && pwd)/${f}" "${STAGE_DIR}/${f}"
 done
 
+EXTRA=()
+if [[ -s "${SRC_DIR}/aot.bin" ]]; then
+  ln -s "$(cd "${SRC_DIR}" && pwd)/aot.bin" "${STAGE_DIR}/aot.bin"
+  EXTRA+=("aot.bin")
+fi
+
 rm -f "${OUT_ZIP}"
 echo "==> Packaging ${OUT_ZIP}..."
-(cd "${STAGE_DIR}" && zip -1 "${OUT_ZIP}" manifest.json "${REQUIRED[@]}")
+(cd "${STAGE_DIR}" && zip -1 "${OUT_ZIP}" manifest.json "${REQUIRED[@]}" "${EXTRA[@]}")
 ls -lh "${OUT_ZIP}"

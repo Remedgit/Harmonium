@@ -463,6 +463,7 @@ struct HomeView: View {
                 } else {
                     ForEach(runtime.storage.packages) { pkg in
                         let valid = runtime.storage.isPackageValid(pkg)
+                        let hasAot = runtime.storage.hasAotBlob(for: pkg)
                         let refCount = runtime.storage.instances.filter { $0.packageId == pkg.id }.count
                         HStack {
                             Image(systemName: valid ? "checkmark.circle.fill" : "exclamationmark.circle.fill")
@@ -470,7 +471,7 @@ struct HomeView: View {
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(pkg.name)
                                     .font(.subheadline.weight(.medium))
-                                Text(valid ? "已关联 \(refCount) 个模拟器" : "缺少镜像文件")
+                                Text(valid ? "已关联 \(refCount) 个模拟器 · \(hasAot ? "含 AOT 加速" : "无 AOT")" : "缺少镜像文件")
                                     .font(.caption)
                                     .foregroundStyle(valid ? Color.secondary : Color.orange)
                             }
