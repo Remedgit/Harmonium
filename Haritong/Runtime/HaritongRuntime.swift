@@ -103,22 +103,21 @@ final class HaritongRuntime {
     /// and polls until StikDebug attaches and prepares JIT executable memory.
     func requestJitFromStikDebug(memoryMiB: Int? = nil, cpuCount: Int? = nil) {
         guard !phase.isActive, !jitState.isBusy else { return }
-        stikDebugInstalled = StikDebugLauncher.isInstalled
-        guard stikDebugInstalled else {
-            jitState = .failed("未检测到 StikDebug，请先安装 StikDebug 并导入配对文件。")
-            return
-        }
         guard selectRuntimeIfNeeded() else { return }
 
         let target = defaultJitTarget
         let memMiB = memoryMiB ?? target.memoryMiB
         let cpus = cpuCount ?? target.cpuCount
 
+        // Check attached debugger first (e.g. launched via LiveContainer JIT or StikDebug).
         if kernarium_runtime_loader_debugger_attached() != 0 {
             prepareJitMemoryFromAttachedDebugger(memoryMiB: memMiB, cpuCount: cpus)
             return
         }
 
+        // Do not gate on `canOpenURL` because inside LiveContainer `LSApplicationQueriesSchemes`
+        // is evaluated against the host container's Info.plist; `UIApplication.open` still works.
+        stikDebugInstalled = StikDebugLauncher.isInstalled
         stikDebugTask?.cancel()
         jitState = .waitingForAttach
 
@@ -126,7 +125,7 @@ final class HaritongRuntime {
             let opened = await StikDebugLauncher.openStikDebug()
             guard let self, !Task.isCancelled else { return }
             if !opened {
-                self.jitState = .failed("无法拉起 StikDebug，请确认已安装且允许跳转。")
+                self.jitState = .failed("无法拉起 StikDebug，请确认已安装 StikDebug 并完成设备配对。")
                 return
             }
 
