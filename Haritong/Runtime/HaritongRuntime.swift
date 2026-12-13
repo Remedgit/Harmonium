@@ -55,6 +55,8 @@ final class HaritongRuntime {
 
     private weak var activeMetalView: GuestMetalView?
     private var bootStartedForSession = false
+    private var lastAppliedGuestSize: (width: Int, height: Int) = (0, 0)
+    private var foldableResizeTask: Task<Void, Never>?
     private var statsTask: Task<Void, Never>?
     private var stikDebugTask: Task<Void, Never>?
     private var lastSampleTimestampNs: UInt64 = 0
@@ -237,12 +239,42 @@ final class HaritongRuntime {
         let evenH = max(640, Int(geometry.pixelSize.height) & ~1)
         if preset.autoResizeGuest {
             activeResolution = (evenW, evenH)
+            if phase == .running && lastAppliedGuestSize.width > 0 {
+                let dw = abs(evenW - lastAppliedGuestSize.width)
+                let dh = abs(evenH - lastAppliedGuestSize.height)
+                if dw >= 64 || dh >= 64 {
+                    scheduleHarmonyDisplayReapply(targetWidth: evenW, targetHeight: evenH)
+                }
+            }
         } else if let fixed = preset.fixedSize {
             activeResolution = (Int(fixed.width), Int(fixed.height))
         }
         guard phase == .booting, !bootStartedForSession, let instance = activeInstance else { return }
         bootStartedForSession = true
         launchGuest(instance: instance, on: view, geometry: geometry)
+    }
+
+    /// HarmonyOS `display_composer_host` / `render_service` ignores in-place DRM mode
+    /// changes on an already-connected primary display when a foldable iPhone unfolds or
+    /// folds. After Virtio-GPU updates the Linux DRM preferred mode, restarting the
+    /// display services via `ttyS0` makes HarmonyOS adopt the new unfolded geometry
+    /// cleanly without rebooting or losing running apps.
+    func reapplyGuestDisplayResolution() {
+        guard phase == .running else { return }
+        lastAppliedGuestSize = activeResolution
+        sendShellCommand("kill -9 $(pidof display_composer_host render_service) >/dev/null 2>&1")
+    }
+
+    private func scheduleHarmonyDisplayReapply(targetWidth: Int, targetHeight: Int) {
+        foldableResizeTask?.cancel()
+        foldableResizeTask = Task { [weak self] in
+            // Wait for iOS unfold animation + native_display_ios Virtio-GPU hotplug settle.
+            try? await Task.sleep(for: .milliseconds(800))
+            guard let self, !Task.isCancelled, self.phase == .running else { return }
+            guard self.activeResolution.width == targetWidth,
+                  self.activeResolution.height == targetHeight else { return }
+            self.reapplyGuestDisplayResolution()
+        }
     }
 
     private func launchGuest(instance: HarmonyInstance, on view: GuestMetalView, geometry: GuestDisplayGeometry) {
@@ -255,11 +287,16 @@ final class HaritongRuntime {
         let fixed = preset.fixedSize
         let width = fixed?.width ?? UInt32(max(360, Int(geometry.pixelSize.width) & ~1))
         let height = fixed?.height ?? UInt32(max(640, Int(geometry.pixelSize.height) & ~1))
-        let dpi: UInt32 = fixed?.dpi ?? (preset == .adaptiveFill ? 300 : (preset == .performanceFill ? 216 : UInt32(geometry.dotsPerInch)))
+        let dpi: UInt32 = fixed?.dpi ?? (
+            preset == .adaptiveFill
+                ? UInt32(pkg.defaultResolution?.dpi ?? 300)
+                : (preset == .performanceFill ? UInt32(max(160, (pkg.defaultResolution?.dpi ?? 300) * 72 / 100)) : UInt32(geometry.dotsPerInch))
+        )
         let memMiB = UInt32(instance.memoryMiB)
         let cpuCount = UInt32(instance.processorCount)
         let autoResize: UInt32 = preset.autoResizeGuest ? 1 : 0
         activeResolution = (Int(width), Int(height))
+        lastAppliedGuestSize = (Int(width), Int(height))
 
         let imagesPath = storage.packageDirectory(for: pkg).path
         let instancePath = storage.instanceDirectory(for: instance).path
@@ -336,6 +373,9 @@ final class HaritongRuntime {
             Task { @MainActor [weak self] in
                 guard let self else { return }
                 self.stopStatsPolling()
+                self.foldableResizeTask?.cancel()
+                self.foldableResizeTask = nil
+                self.lastAppliedGuestSize = (0, 0)
                 self.bootStartedForSession = false
                 self.appendConsole("\n[Haritong] Guest exited with code \(exitCode)\n")
                 if self.phase == .stopping || exitCode == 0 {

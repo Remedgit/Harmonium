@@ -121,6 +121,9 @@ struct SessionView: View {
                         runtime.pressKey(.home)
                     }
                     Divider().background(.white.opacity(0.25))
+                    sideKeyButton(icon: "arrow.up.left.and.arrow.down.right", label: "适配") {
+                        runtime.reapplyGuestDisplayResolution()
+                    }
                     sideKeyButton(icon: "terminal.fill", label: "Shell") {
                         showConsole = true
                     }

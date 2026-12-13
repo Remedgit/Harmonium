@@ -135,8 +135,10 @@ struct InstanceEditorSheet: View {
             engineMode = inst.engineMode
         } else {
             let nextIndex = runtime.storage.instances.count + 1
-            name = "HarmonyOS \(nextIndex)"
-            selectedPackageId = preselectedPackage?.id ?? runtime.storage.packages.first?.id
+            let chosenPkg = preselectedPackage ?? runtime.storage.packages.first
+            let typeLabel = chosenPkg?.resolvedDeviceType == .twoInOne ? "HarmonyOS PC" : "HarmonyOS"
+            name = "\(typeLabel) \(nextIndex)"
+            selectedPackageId = chosenPkg?.id
             userdataSize = .gb16
             memoryMiB = runtime.settings.memoryMiB
             processorCount = runtime.settings.processorCount

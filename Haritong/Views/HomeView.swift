@@ -360,7 +360,7 @@ struct HomeView: View {
                             )
                         )
                         .frame(width: 48, height: 48)
-                    Image(systemName: "iphone.gen3")
+                    Image(systemName: pkg?.resolvedDeviceType.systemImage ?? "iphone.gen3")
                         .font(.system(size: 22, weight: .semibold))
                         .foregroundStyle(.white)
                 }
@@ -465,13 +465,39 @@ struct HomeView: View {
                         let valid = runtime.storage.isPackageValid(pkg)
                         let hasAot = runtime.storage.hasAotBlob(for: pkg)
                         let refCount = runtime.storage.instances.filter { $0.packageId == pkg.id }.count
-                        HStack {
-                            Image(systemName: valid ? "checkmark.circle.fill" : "exclamationmark.circle.fill")
-                                .foregroundStyle(valid ? .green : .orange)
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(pkg.name)
-                                    .font(.subheadline.weight(.medium))
-                                Text(valid ? "已关联 \(refCount) 个模拟器 · \(hasAot ? "含 AOT 加速" : "无 AOT")" : "缺少镜像文件")
+                        HStack(alignment: .top, spacing: 10) {
+                            Image(systemName: pkg.resolvedDeviceType.systemImage)
+                                .font(.title3)
+                                .foregroundStyle(valid ? Color.blue : Color.orange)
+                                .frame(width: 26)
+                                .padding(.top, 2)
+                            VStack(alignment: .leading, spacing: 3) {
+                                HStack(spacing: 6) {
+                                    Text(pkg.name)
+                                        .font(.subheadline.weight(.medium))
+                                    Text(pkg.resolvedDeviceType.title)
+                                        .font(.caption2.weight(.semibold))
+                                        .padding(.horizontal, 6)
+                                        .padding(.vertical, 2)
+                                        .background(Color.blue.opacity(0.12), in: Capsule())
+                                        .foregroundStyle(.blue)
+                                }
+                                if let ver = pkg.harmonyVersion {
+                                    let apiStr = pkg.apiLevel.map { " · API \($0)" } ?? ""
+                                    let modelStr = pkg.deviceModel.map { " · \($0)" } ?? ""
+                                    Text("HarmonyOS \(ver)\(apiStr)\(modelStr)")
+                                        .font(.caption)
+                                        .foregroundStyle(.secondary)
+                                }
+                                if let rom = pkg.romInfo, !rom.isEmpty {
+                                    Text(rom)
+                                        .font(.caption2)
+                                        .foregroundStyle(.secondary)
+                                }
+                                let aotText = hasAot
+                                    ? (pkg.aotLibraries.map { "含 AOT (\($0) 库)" } ?? "含 AOT 加速")
+                                    : "无 AOT"
+                                Text(valid ? "已关联 \(refCount) 个模拟器 · \(aotText)" : "缺少镜像文件")
                                     .font(.caption)
                                     .foregroundStyle(valid ? Color.secondary : Color.orange)
                             }

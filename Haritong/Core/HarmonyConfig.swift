@@ -83,12 +83,69 @@ enum HarmonyUserdataSize: Int, CaseIterable, Identifiable, Codable, Sendable {
     var templateResourceName: String { "userdata-\(rawValue)g.sext4" }
 }
 
+enum HarmonyDeviceType: String, CaseIterable, Identifiable, Codable, Sendable {
+    case phone = "phone"
+    case twoInOne = "2in1"
+    case tablet = "tablet"
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .phone: "手机"
+        case .twoInOne: "PC (二合一)"
+        case .tablet: "平板"
+        }
+    }
+
+    var systemImage: String {
+        switch self {
+        case .phone: "iphone.gen3"
+        case .twoInOne: "laptopcomputer"
+        case .tablet: "ipad"
+        }
+    }
+}
+
+struct HarmonyDefaultResolution: Codable, Equatable, Sendable {
+    var width: Int
+    var height: Int
+    var dpi: Int
+}
+
+struct HarmonyPackageManifest: Codable, Sendable {
+    var format: String?
+    var name: String?
+    var harmonyVersion: String?
+    var apiLevel: Int?
+    var deviceType: String?
+    var deviceModel: String?
+    var romInfo: String?
+    var arch: String?
+    var defaultResolution: HarmonyDefaultResolution?
+    var hasAot: Bool?
+    var aotLibraries: Int?
+    var files: [String]?
+}
+
 /// An imported read-only HarmonyOS system image bundle (shared across multiple instances).
 struct HarmonyPackage: Identifiable, Codable, Equatable, Sendable {
     var id: UUID
     var name: String
     var folderName: String
     var createdAt: Date
+    var harmonyVersion: String?
+    var apiLevel: Int?
+    var deviceType: HarmonyDeviceType?
+    var deviceModel: String?
+    var romInfo: String?
+    var hasAot: Bool?
+    var aotLibraries: Int?
+    var defaultResolution: HarmonyDefaultResolution?
+
+    var resolvedDeviceType: HarmonyDeviceType {
+        deviceType ?? .phone
+    }
 }
 
 /// An independent HarmonyOS emulator instance with its own `userdata.img`, `cache.img`, and settings.

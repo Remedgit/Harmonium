@@ -126,23 +126,37 @@ final class HarmonyStorage {
             )
         }
 
+        var manifest: HarmonyPackageManifest?
+        let manifestURL = targetDir.appendingPathComponent("manifest.json")
+        if let data = try? Data(contentsOf: manifestURL) {
+            manifest = try? JSONDecoder().decode(HarmonyPackageManifest.self, from: data)
+        }
+
         var resolvedName = customName?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         if resolvedName.isEmpty {
-            let manifestURL = targetDir.appendingPathComponent("manifest.json")
-            if let data = try? Data(contentsOf: manifestURL),
-               let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-               let name = obj["name"] as? String, !name.isEmpty {
-                resolvedName = name
+            if let mName = manifest?.name, !mName.isEmpty {
+                resolvedName = mName
             } else {
                 resolvedName = url.deletingPathExtension().lastPathComponent
             }
         }
 
+        let aotPresent = extractedSet.contains("aot.bin")
+        let resolvedDeviceType = manifest?.deviceType.flatMap { HarmonyDeviceType(rawValue: $0) } ?? .phone
+
         let pkg = HarmonyPackage(
             id: pkgId,
             name: resolvedName,
             folderName: folderName,
-            createdAt: Date()
+            createdAt: Date(),
+            harmonyVersion: manifest?.harmonyVersion,
+            apiLevel: manifest?.apiLevel,
+            deviceType: resolvedDeviceType,
+            deviceModel: manifest?.deviceModel,
+            romInfo: manifest?.romInfo,
+            hasAot: aotPresent,
+            aotLibraries: aotPresent ? manifest?.aotLibraries : nil,
+            defaultResolution: manifest?.defaultResolution
         )
         packages.append(pkg)
         saveRegistry()
