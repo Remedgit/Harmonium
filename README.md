@@ -1,16 +1,20 @@
-# 鸿易通 (Haritong)
+本项目由LLM辅助开发
 
-基于 Kernarium（Darwin UML Linux 6.18 + Virgl / Zink / KosmicKrisp Metal 4）构建的 iOS 端 HarmonyOS 模拟器。
+# Harmonium
+
+基于 **Kernarium**（Darwin UML Linux 6.18 + Virgl / Zink / KosmicKrisp Metal 4）构建的 iOS 端 HarmonyOS 模拟器，无需越狱即可在 iPhone / iPad 上以原生内核 + 离线 AOT / StikDebug JIT + Metal 4 硬件加速运行 HarmonyOS（手机版与 PC 二合一版）。
 
 ## 核心特性
 
-- **单包导入**：支持导入单个 ZIP64 格式的系统镜像包（包含 `ramdisk.img`、`system.patched.img`、`vendor.patched.img`、`sys_prod.patched.img` 与 `manifest.json`），流式解压、低内存占用。
-- **多模拟器管理**：多个模拟器实例共享只读系统包，各自拥有独立的 `userdata.img`、`cache.img` 与硬件/显示配置，互不干扰。
-- **自定义 `userdata` 容量**：创建或重置模拟器时可选 `8 GB / 16 GB / 32 GB / 64 GB`（采用内置 `SEXT4` 稀疏模板，在 APFS 上按实际写入占用空间）。
-- **动态分辨率适配**：默认「自适应填充」模式以 `1.875×`（匹配 HarmonyOS 300 DPI）铺满 iPhone 屏幕，并支持横竖屏旋转及可折叠屏展开/折叠时的 Virtio-GPU 动态分辨率热更新。
-- **StikDebug JIT 加速**：一键跳转 `stikdebug://` 请求附加调试器并准备 JIT 可执行内存，未启用时自动回退 Gadgets 引擎。
-- **内置 Root Shell**：运行模拟器时可通过侧边栏「Shell」按钮直接连接客户机 `ttyS0` 串口 `/system/bin/sh`（`uid=0 root`），支持命令历史、Ctrl+C、常用快捷命令与输出复制。
-- **宿主内存提示**：实时显示设备物理内存、应用可用最大内存及建议客户机上限。
+- **单包导入与多方式兼容**：支持导入单个 ZIP64 格式的系统镜像包（`haritong-system-package-v2`，含 `ramdisk.img`、`system.patched.img`、`vendor.patched.img`、`sys_prod.patched.img`、`aot.bin` 与 `manifest.json`），流式解压、极低内存占用；支持文件选择器（`asCopy` 绕过非 LiveContainer 书签权限问题）、应用 `Documents` 目录直接扫描导入以及「用 Harmonium 打开」。
+- **增量更新系统分区**：支持直接导入新 `.zip` 覆盖更新现有系统包的只读分区，**完全保留所有模拟器实例的 `userdata.img` 与 `cache.img`**，避免更新镜像时丢失应用数据。
+- **多机型与多模拟器管理**：支持 HarmonyOS 手机版与 PC（2in1）版系统包；多个模拟器实例共享只读系统包，各自拥有独立的 `userdata.img`、`cache.img`、内存/CPU/显示配置与热启动开关。
+- **自定义 `userdata` 容量**：创建或重置模拟器时可选 `8 GB / 16 GB / 32 GB / 64 GB`（采用内置 `SEXT4` 稀疏模板，在 APFS 上按实际写入占用存储空间）。
+- **动态每包 AOT + StikDebug JIT**：支持按系统包动态加载随包附带的 `aot.bin`（含 ArkUI / RenderService / Skia 等核心库），配合 StikDebug JIT 在顶部 HUD 实时显示 `JIT+AOT` 状态；未启用 JIT 时自动回退 Gadgets 引擎。
+- **RAM 休眠热启动**：支持按模拟器开启关闭/挂起时保存当前 RAM，同进程内再次启动约 1–2 秒热恢复。
+- **局域网 HDC 调试（端口 5555）**：默认转发 iPhone 局域网 TCP `5555` 端口至客户机 `hdcd`（`10.0.2.15:5555`），首页与设置页直接显示 `<iPhone-IP>:5555`，Mac 端可执行 `hdc tconn <iPhone-IP>:5555` 无线调试。
+- **可隐藏 HUD 与悬浮侧边工具栏**：顶部性能胶囊（引擎/分辨率/FPS/CPU/内存）支持点击或通过侧边栏一键隐藏；侧边悬浮工具栏可收起至屏幕边缘淡色指示条，兼顾全屏体验。
+- **串口日志与内存预算提示**：运行中可随时查看客户机串口日志；首页及实例配置页实时提示设备物理内存、应用可用最大内存及宿主 GPU 显存预算。
 
 ## 项目结构
 
@@ -21,22 +25,22 @@ Haritong/
 │   ├── Assets.xcassets/            # 应用图标与主题色
 │   ├── Core/                       # 配置模型、多实例存储管理、ZIP64 流式解压
 │   ├── Resources/                  # 8/16/32/64 GB userdata 与 cache SEXT4 稀疏模板
-│   ├── Runtime/                    # Kernarium 运行时桥接与 StikDebug JIT 请求
-│   └── Views/                      # 主页、模拟器创建/编辑、运行会话与设置界面
+│   ├── Runtime/                    # Kernarium 运行时桥接、HDC 端口转发与 StikDebug JIT
+│   └── Views/                      # 主页、实例创建/编辑、运行会话、串口日志与设置界面
 └── scripts/
-    ├── build-ipa.sh                # 一键构建未签名 Release IPA（供 LiveContainer 安装）
+    ├── build-ipa.sh                # 一键构建未签名 Release IPA（build/Harmonium.ipa）
     └── pack-system-zip.sh          # 将 HarmonyOS 系统镜像打包为单文件 .zip
 ```
 
 ## 构建与安装
 
-### 1. 构建未签名 IPA（LiveContainer / 自签）
+### 1. 构建未签名 IPA（LiveContainer / SideStore / AltStore / 自签）
 
 ```bash
 ./scripts/build-ipa.sh
 ```
 
-输出产物位于 `build/Haritong.ipa`，可直接导入 LiveContainer 安装。
+输出产物位于 `build/Harmonium.ipa`，可直接导入 LiveContainer 或通过常见签名工具安装。
 
 ### 2. 打包系统镜像 Zip
 
@@ -44,7 +48,7 @@ Haritong/
 ./scripts/pack-system-zip.sh <镜像目录> [输出路径.zip] [系统包名称]
 ```
 
-镜像目录需包含：`ramdisk.img`、`system.patched.img`、`vendor.patched.img`、`sys_prod.patched.img`。
+镜像目录需包含：`ramdisk.img`、`system.patched.img`、`vendor.patched.img`、`sys_prod.patched.img`（可选 `aot.bin` 与 `manifest.json`）。
 
 ### 3. 个人免费开发者账号与付费账号权限
 
