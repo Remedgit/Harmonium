@@ -4,7 +4,7 @@ set -euo pipefail
 SCRIPT_DIR="$(cd -- "$(dirname -- "$0")" && pwd)"
 PROJECT_DIR="$(cd -- "${SCRIPT_DIR}/.." && pwd)"
 CONFIGURATION="Release"
-OUT_IPA="${PROJECT_DIR}/build/Haritong.ipa"
+OUT_IPA="${PROJECT_DIR}/build/Harmonium.ipa"
 DERIVED_DATA="${PROJECT_DIR}/build/DerivedData"
 
 usage() {

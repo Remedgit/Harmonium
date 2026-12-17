@@ -5,7 +5,20 @@
 	<key>CADisableMinimumFrameDurationOnPhone</key>
 	<true/>
 	<key>CFBundleDisplayName</key>
-	<string>鸿易通</string>
+	<string>Harmonium</string>
+	<key>CFBundleDocumentTypes</key>
+	<array>
+		<dict>
+			<key>CFBundleTypeName</key>
+			<string>Harmonium System Package</string>
+			<key>LSHandlerRank</key>
+			<string>Alternate</string>
+			<key>LSItemContentTypes</key>
+			<array>
+				<string>public.zip-archive</string>
+			</array>
+		</dict>
+	</array>
 	<key>ITSAppUsesNonExemptEncryption</key>
 	<false/>
 	<key>LSApplicationQueriesSchemes</key>
@@ -13,7 +26,7 @@
 		<string>stikdebug</string>
 	</array>
 	<key>LSSupportsOpeningDocumentsInPlace</key>
-	<true/>
+	<false/>
 	<key>NSLocalNetworkUsageDescription</key>
 	<string>允许局域网内的电脑通过 HDC（端口 5555）连接并调试本机运行的 HarmonyOS 模拟器。</string>
 	<key>UIFileSharingEnabled</key>

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 import SwiftUI
+import UIKit
 import UniformTypeIdentifiers
 
 struct HomeView: View {
@@ -7,6 +8,8 @@ struct HomeView: View {
     @Environment(\.scenePhase) private var scenePhase
 
     @State private var showZipImporter = false
+    @State private var showLocalZipPicker = false
+    @State private var localZipFiles: [URL] = []
     @State private var showSettings = false
     @State private var showCreateSheet = false
     @State private var createPreselectedPackage: HarmonyPackage?
@@ -38,7 +41,7 @@ struct HomeView: View {
                 .padding(.vertical, 16)
             }
             .background(Color(.systemGroupedBackground))
-            .navigationTitle("鸿易通")
+            .navigationTitle("Harmonium")
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
                     Menu {
@@ -47,6 +50,12 @@ struct HomeView: View {
                             showZipImporter = true
                         } label: {
                             Label("导入系统包 (.zip)", systemImage: "doc.zipper")
+                        }
+                        Button {
+                            packageToUpdate = nil
+                            openLocalZipPicker()
+                        } label: {
+                            Label("从应用文档目录导入 (.zip)", systemImage: "folder")
                         }
                         Button {
                             createPreselectedPackage = runtime.storage.packages.first
@@ -80,12 +89,18 @@ struct HomeView: View {
             .sheet(item: $editingInstance) { instance in
                 InstanceEditorSheet(editingInstance: instance)
             }
-            .fileImporter(
-                isPresented: $showZipImporter,
-                allowedContentTypes: [.zip],
-                allowsMultipleSelection: false
-            ) { result in
-                handleZipImport(result)
+            .sheet(isPresented: $showZipImporter) {
+                ZipDocumentPicker { url in
+                    handlePickedZipURL(url)
+                }
+                .ignoresSafeArea()
+            }
+            .sheet(isPresented: $showLocalZipPicker) {
+                localZipPickerSheet
+            }
+            .onOpenURL { url in
+                guard url.pathExtension.lowercased() == "zip" else { return }
+                handlePickedZipURL(url)
             }
             .confirmationDialog(
                 "重置数据分区",
@@ -580,37 +595,116 @@ struct HomeView: View {
         .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 20, style: .continuous))
     }
 
-    private func handleZipImport(_ result: Result<[URL], Error>) {
+    private func openLocalZipPicker() {
+        let docs = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first
+        var found: [URL] = []
+        if let docs {
+            let candidates = (try? FileManager.default.contentsOfDirectory(
+                at: docs,
+                includingPropertiesForKeys: [.fileSizeKey, .contentModificationDateKey],
+                options: [.skipsHiddenFiles]
+            )) ?? []
+            found.append(contentsOf: candidates.filter { $0.pathExtension.lowercased() == "zip" })
+            let inbox = docs.appendingPathComponent("Inbox", isDirectory: true)
+            let inboxItems = (try? FileManager.default.contentsOfDirectory(
+                at: inbox,
+                includingPropertiesForKeys: [.fileSizeKey, .contentModificationDateKey],
+                options: [.skipsHiddenFiles]
+            )) ?? []
+            found.append(contentsOf: inboxItems.filter { $0.pathExtension.lowercased() == "zip" })
+        }
+        localZipFiles = found.sorted { $0.lastPathComponent < $1.lastPathComponent }
+        showLocalZipPicker = true
+    }
+
+    private var localZipPickerSheet: some View {
+        NavigationStack {
+            List {
+                if localZipFiles.isEmpty {
+                    Section {
+                        Text("未在应用文档目录中找到 .zip 文件。")
+                            .foregroundStyle(.secondary)
+                    } footer: {
+                        Text("请打开 iOS「文件」App →「我的 iPhone」→「Harmonium」，将系统包 .zip 拷贝或移动到该目录后重试。")
+                    }
+                } else {
+                    Section {
+                        ForEach(localZipFiles, id: \.path) { url in
+                            Button {
+                                showLocalZipPicker = false
+                                handlePickedZipURL(url)
+                            } label: {
+                                VStack(alignment: .leading, spacing: 3) {
+                                    Text(url.lastPathComponent)
+                                        .font(.subheadline.weight(.medium))
+                                        .foregroundStyle(.primary)
+                                    if let size = (try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize) {
+                                        Text(ByteCountFormatter.string(fromByteCount: Int64(size), countStyle: .file))
+                                            .font(.caption)
+                                            .foregroundStyle(.secondary)
+                                    }
+                                }
+                            }
+                        }
+                    } footer: {
+                        Text("从应用文档目录导入不依赖系统 FileProvider 书签授权，适用于所有签名与安装方式。")
+                    }
+                }
+            }
+            .navigationTitle("文档目录中的系统包")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .topBarLeading) {
+                    Button("关闭") { showLocalZipPicker = false }
+                }
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button("刷新") { openLocalZipPicker() }
+                }
+            }
+        }
+    }
+
+    private func handlePickedZipURL(_ url: URL) {
         let targetUpdatePkg = packageToUpdate
         packageToUpdate = nil
 
-        switch result {
-        case .failure(let error):
-            alertMessage = "导入失败：\(error.localizedDescription)"
-        case .success(let urls):
-            guard let url = urls.first else { return }
-            if let targetUpdatePkg {
-                if runtime.phase == .suspended && runtime.activeInstance?.packageId == targetUpdatePkg.id {
-                    runtime.requestStop()
-                }
-                Task {
-                    do {
-                        let (updated, files) = try await runtime.storage.updateSystemPackageZip(targetUpdatePkg, from: url)
-                        let fileList = files.sorted().joined(separator: "、")
-                        alertMessage = "已增量更新系统包「\(updated.name)」：\n\(fileList)\n\n已保留所有模拟器的 userdata 与 cache 分区。"
-                    } catch {
-                        alertMessage = "增量更新失败：\(error.localizedDescription)"
+        let tmpPath = FileManager.default.temporaryDirectory.standardizedFileURL.path
+        let inboxPath = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first?
+            .appendingPathComponent("Inbox", isDirectory: true).standardizedFileURL.path
+        let stdPath = url.standardizedFileURL.path
+        let shouldCleanupTempCopy = stdPath.hasPrefix(tmpPath) || (inboxPath.map { stdPath.hasPrefix($0) } ?? false)
+
+        if let targetUpdatePkg {
+            if runtime.phase == .suspended && runtime.activeInstance?.packageId == targetUpdatePkg.id {
+                runtime.requestStop()
+            }
+            Task {
+                defer {
+                    if shouldCleanupTempCopy {
+                        try? FileManager.default.removeItem(at: url)
                     }
                 }
-            } else {
-                Task {
-                    do {
-                        let pkg = try await runtime.storage.importSystemPackageZip(from: url)
-                        createPreselectedPackage = pkg
-                        showCreateSheet = true
-                    } catch {
-                        alertMessage = "导入系统包失败：\(error.localizedDescription)"
+                do {
+                    let (updated, files) = try await runtime.storage.updateSystemPackageZip(targetUpdatePkg, from: url)
+                    let fileList = files.sorted().joined(separator: "、")
+                    alertMessage = "已增量更新系统包「\(updated.name)」：\n\(fileList)\n\n已保留所有模拟器的 userdata 与 cache 分区。"
+                } catch {
+                    alertMessage = "增量更新失败：\(error.localizedDescription)"
+                }
+            }
+        } else {
+            Task {
+                defer {
+                    if shouldCleanupTempCopy {
+                        try? FileManager.default.removeItem(at: url)
                     }
+                }
+                do {
+                    let pkg = try await runtime.storage.importSystemPackageZip(from: url)
+                    createPreselectedPackage = pkg
+                    showCreateSheet = true
+                } catch {
+                    alertMessage = "导入系统包失败：\(error.localizedDescription)"
                 }
             }
         }
@@ -625,6 +719,40 @@ struct HomeView: View {
             } catch {
                 alertMessage = "重置失败：\(error.localizedDescription)"
             }
+        }
+    }
+}
+
+/// Uses `UIDocumentPickerViewController(..., asCopy: true)` instead of SwiftUI `.fileImporter`
+/// (which forces `asCopy: false` and fails with `NSCocoaErrorDomain Code=257` bookmark resolution
+/// errors on non-LiveContainer / sideloaded iOS installs). On APFS ("On My iPhone"), `asCopy: true`
+/// uses copy-on-write cloning and delivers a directly readable URL in the app sandbox.
+private struct ZipDocumentPicker: UIViewControllerRepresentable {
+    let onPick: (URL) -> Void
+
+    func makeCoordinator() -> Coordinator {
+        Coordinator(onPick: onPick)
+    }
+
+    func makeUIViewController(context: Context) -> UIDocumentPickerViewController {
+        let picker = UIDocumentPickerViewController(forOpeningContentTypes: [.zip, .archive], asCopy: true)
+        picker.allowsMultipleSelection = false
+        picker.delegate = context.coordinator
+        return picker
+    }
+
+    func updateUIViewController(_ uiViewController: UIDocumentPickerViewController, context: Context) {}
+
+    final class Coordinator: NSObject, UIDocumentPickerDelegate {
+        let onPick: (URL) -> Void
+
+        init(onPick: @escaping (URL) -> Void) {
+            self.onPick = onPick
+        }
+
+        func documentPicker(_ controller: UIDocumentPickerViewController, didPickDocumentsAt urls: [URL]) {
+            guard let url = urls.first else { return }
+            onPick(url)
         }
     }
 }
