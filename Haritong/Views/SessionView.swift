@@ -15,18 +15,48 @@ struct SessionView: View {
         ZStack {
             Color.black.ignoresSafeArea()
 
-            GuestDisplayView(
-                scale: runtime.activeInstance?.displayPreset.displayScale ?? runtime.settings.displayPreset.displayScale,
-                touchDidBegin: {
-                    if sideKeysOpen {
-                        withAnimation(.snappy) { sideKeysOpen = false }
+            let preset = runtime.activeInstance?.displayPreset ?? runtime.settings.displayPreset
+            if preset.isFoldableDuo {
+                GeometryReader { geo in
+                    let folded = runtime.isFoldableFolded
+                    let fullW = folded ? geo.size.width * (1776.0 / 872.0) : geo.size.width
+                    let fullH = folded ? geo.size.width * (1254.0 / 872.0) : geo.size.height
+                    GuestDisplayView(
+                        scale: preset.displayScale,
+                        touchDidBegin: {
+                            if sideKeysOpen {
+                                withAnimation(.snappy) { sideKeysOpen = false }
+                            }
+                        },
+                        hardwareFocus: !showConsole && !showSettings
+                    ) { metalView, geometry in
+                        runtime.attachDisplayView(metalView, geometry: geometry)
                     }
-                },
-                hardwareFocus: !showConsole && !showSettings
-            ) { metalView, geometry in
-                runtime.attachDisplayView(metalView, geometry: geometry)
+                    .frame(width: fullW, height: fullH)
+                    .frame(width: geo.size.width, height: geo.size.height, alignment: folded ? .leading : .center)
+                    .clipped()
+                    .onAppear {
+                        runtime.updateFoldableContainerSize(geo.size)
+                    }
+                    .onChange(of: geo.size) { _, newSize in
+                        runtime.updateFoldableContainerSize(newSize)
+                    }
+                }
+                .ignoresSafeArea()
+            } else {
+                GuestDisplayView(
+                    scale: preset.displayScale,
+                    touchDidBegin: {
+                        if sideKeysOpen {
+                            withAnimation(.snappy) { sideKeysOpen = false }
+                        }
+                    },
+                    hardwareFocus: !showConsole && !showSettings
+                ) { metalView, geometry in
+                    runtime.attachDisplayView(metalView, geometry: geometry)
+                }
+                .ignoresSafeArea()
             }
-            .ignoresSafeArea()
 
             if runtime.phase == .preparing || runtime.phase == .booting || runtime.phase == .suspending {
                 bootingOverlay
@@ -140,6 +170,15 @@ struct SessionView: View {
                     }
                     sideKeyButton(icon: "house.fill", label: "主页") {
                         runtime.pressKey(.home)
+                    }
+                    if (runtime.activeInstance?.displayPreset ?? runtime.settings.displayPreset).isFoldableDuo {
+                        sideKeyButton(
+                            icon: runtime.isFoldableFolded ? "rectangle.expand.vertical" : "rectangle.compress.vertical",
+                            label: runtime.isFoldableFolded ? "展开" : "折叠",
+                            tint: .cyan
+                        ) {
+                            runtime.toggleFoldableStateManually()
+                        }
                     }
                     Divider().background(.white.opacity(0.25))
                     sideKeyButton(icon: "terminal.fill", label: "日志") {

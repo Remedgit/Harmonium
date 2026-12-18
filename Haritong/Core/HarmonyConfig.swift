@@ -67,6 +67,9 @@ enum HarmonyDisplayPreset: String, CaseIterable, Identifiable, Codable, Sendable
     /// Fills the host screen at 1.875 px/pt (matching HarmonyOS 300 DPI) and
     /// dynamically resizes via Virtio-GPU hotplug on fold/unfold or rotation.
     case adaptiveFill = "adaptiveFill"
+    /// Native HarmonyOS foldable mode (1776x1254 unfolded <-> 872x1254 folded)
+    /// for foldable iPhone Duo without DRM hotplug deadlocks.
+    case foldableDuo = "foldableDuo"
     /// Lighter 1.35 px/pt dynamic fill for higher frame rates on iPhone.
     case performanceFill = "performanceFill"
     /// Fills the host screen at native device pixel scale with dynamic resize.
@@ -79,6 +82,7 @@ enum HarmonyDisplayPreset: String, CaseIterable, Identifiable, Codable, Sendable
     var title: String {
         switch self {
         case .adaptiveFill: "自适应填充 (动态分辨率)"
+        case .foldableDuo: "折叠屏原生适配 (iPhone Duo)"
         case .performanceFill: "性能优先 (1.35× 动态分辨率)"
         case .nativeScreen: "原生像素 (动态分辨率)"
         case .fixed720x1560: "固定 720 × 1560"
@@ -87,9 +91,14 @@ enum HarmonyDisplayPreset: String, CaseIterable, Identifiable, Codable, Sendable
 
     var fixedSize: (width: UInt32, height: UInt32, dpi: UInt32)? {
         switch self {
+        case .foldableDuo: (1776, 1254, 300)
         case .fixed720x1560: (720, 1560, 300)
         case .adaptiveFill, .performanceFill, .nativeScreen: nil
         }
+    }
+
+    var isFoldableDuo: Bool {
+        self == .foldableDuo
     }
 
     var autoResizeGuest: Bool {
@@ -98,7 +107,7 @@ enum HarmonyDisplayPreset: String, CaseIterable, Identifiable, Codable, Sendable
 
     var displayScale: GuestDisplayScale {
         switch self {
-        case .adaptiveFill: .factor(1.875)
+        case .adaptiveFill, .foldableDuo: .factor(1.875)
         case .performanceFill: .factor(1.35)
         case .nativeScreen: .native
         case .fixed720x1560: .factor(2)

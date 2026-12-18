@@ -37,6 +37,8 @@ enum HarmonyHardwareKey: UInt16 {
     case volumeDown = 114   // KEY_VOLUMEDOWN
     case home = 102         // KEY_HOME
     case back = 158         // KEY_BACK
+    case fold = 191         // KEY_F21 -> vendor fold_watcher (-p)
+    case unfold = 192       // KEY_F22 -> vendor fold_watcher (-yy)
 }
 
 @MainActor
@@ -55,10 +57,12 @@ final class HaritongRuntime {
     private(set) var jitState: StikDebugJitState = .idle
     private(set) var stikDebugInstalled = false
     private(set) var activeResolution: (width: Int, height: Int) = (720, 1560)
+    private(set) var isFoldableFolded = false
 
     private weak var activeMetalView: GuestMetalView?
     private var bootStartedForSession = false
     private var lastAppliedGuestSize: (width: Int, height: Int) = (0, 0)
+    private var lastSentFoldState: Bool?
     private var foldableResizeTask: Task<Void, Never>?
     private var statsTask: Task<Void, Never>?
     private var stikDebugTask: Task<Void, Never>?
@@ -265,6 +269,7 @@ final class HaritongRuntime {
 
         activeInstance = instance
         consoleText = ""
+        lastSentFoldState = nil
         aotLoaded = Self.hasBundledStaticAot
         stats = HarmonyStats(engineLabel: aotLoaded ? (instance.engineMode == .jit ? "JIT+AOT" : "AOT") : (instance.engineMode == .jit ? "JIT" : "Gadgets"))
         bootStartedForSession = false
@@ -486,6 +491,45 @@ final class HaritongRuntime {
         }
     }
 
+    /// Tracks host container aspect ratio for `foldableDuo` mode and sends native
+    /// HarmonyOS fold/unfold trigger keys (`KEY_F21` / `KEY_F22`) to `fold_watcher`.
+    func updateFoldableContainerSize(_ size: CGSize) {
+        let preset = activeInstance?.displayPreset ?? settings.displayPreset
+        guard preset.isFoldableDuo, size.width > 0, size.height > 0 else { return }
+        let folded = size.width < size.height
+        isFoldableFolded = folded
+        activeResolution = folded ? (872, 1254) : (1776, 1254)
+        guard phase == .running else { return }
+        if lastSentFoldState != folded {
+            lastSentFoldState = folded
+            pressKey(folded ? .fold : .unfold)
+        }
+    }
+
+    func toggleFoldableStateManually() {
+        let preset = activeInstance?.displayPreset ?? settings.displayPreset
+        guard preset.isFoldableDuo, phase == .running else { return }
+        let nextFolded = !isFoldableFolded
+        isFoldableFolded = nextFolded
+        activeResolution = nextFolded ? (872, 1254) : (1776, 1254)
+        lastSentFoldState = nextFolded
+        pressKey(nextFolded ? .fold : .unfold)
+    }
+
+    private func scheduleInitialFoldSyncIfNeeded() {
+        let preset = activeInstance?.displayPreset ?? settings.displayPreset
+        guard preset.isFoldableDuo else { return }
+        foldableResizeTask?.cancel()
+        foldableResizeTask = Task { [weak self] in
+            // Wait briefly for sceneboard + DMS to finish cold boot before syncing fold mode.
+            try? await Task.sleep(for: .seconds(4))
+            guard let self, !Task.isCancelled, self.phase == .running else { return }
+            let folded = self.isFoldableFolded
+            self.lastSentFoldState = folded
+            self.pressKey(folded ? .fold : .unfold)
+        }
+    }
+
     func pressKey(_ key: HarmonyHardwareKey, holdMilliseconds: UInt64 = 80) {
         guard phase == .booting || phase == .running else { return }
         kernarium_runtime_loader_send_key(key.rawValue, 1)
@@ -608,6 +652,7 @@ final class HaritongRuntime {
 
                 if self.phase == .booting && raw.presented_frames > 0 {
                     self.phase = .running
+                    self.scheduleInitialFoldSyncIfNeeded()
                 }
             }
         }
