@@ -33,7 +33,6 @@
       "children": [
         { "path": "../../dev/Kernarium/.build/hmos-xcframeworks/KRuntime_Harmony_6_18_4K.xcframework", "target-membership": [ { "build-phase": "Haritong/copy/Embed Frameworks", "code-sign-on-copy": true, "header-preservation": "remove-on-copy" } ] },
         { "path": "../../dev/Kernarium/.build/hmos-xcframeworks/MesaEGL.xcframework", "target-membership": [ { "build-phase": "Haritong/copy/Embed Frameworks", "code-sign-on-copy": true, "header-preservation": "remove-on-copy" } ] },
-        { "path": "../../dev/Kernarium/.build/hmos-xcframeworks/libGLESv2.xcframework", "target-membership": [ { "build-phase": "Haritong/copy/Embed Frameworks", "code-sign-on-copy": true, "header-preservation": "remove-on-copy" } ] },
         { "path": "../../dev/Kernarium/.build/hmos-xcframeworks/MesaGallium.xcframework", "target-membership": [ { "build-phase": "Haritong/copy/Embed Frameworks", "code-sign-on-copy": true, "header-preservation": "remove-on-copy" } ] },
         { "path": "../../dev/Kernarium/.build/hmos-xcframeworks/KosmicKrisp.xcframework", "target-membership": [ { "build-phase": "Haritong/copy/Embed Frameworks", "code-sign-on-copy": true, "header-preservation": "remove-on-copy" } ] },
       ],

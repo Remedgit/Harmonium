@@ -344,8 +344,6 @@ final class HaritongRuntime {
             }
         }
 
-        setenv("UML_GPU_ANGLE", "1", 1)
-
         if settings.hdcForwardEnabled {
             setenv("KERNARIUM_HOST_FORWARD", "tcp:0.0.0.0:5555-10.0.2.15:5555", 1)
             let ip = HostNetworkInfo.localWiFiIPv4() ?? "<iPhone-IP>"
@@ -354,7 +352,6 @@ final class HaritongRuntime {
             unsetenv("KERNARIUM_HOST_FORWARD")
         }
 
-        appendConsole("[Haritong] GPU backend: Virgl -> ANGLE (Metal)\n")
         appendConsole("[Haritong] Booting \(instance.name) (\(width)x\(height) @ \(dpi) DPI, \(memMiB) MiB, \(cpuCount) vCPU, userdata \(instance.userdataSize.title))...\n")
         startStatsPolling()
 
