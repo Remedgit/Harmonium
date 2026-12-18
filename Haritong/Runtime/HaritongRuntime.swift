@@ -247,6 +247,11 @@ final class HaritongRuntime {
         }
     }
 
+    private static var hasBundledStaticAot: Bool {
+        guard let fwPath = Bundle.main.privateFrameworksPath else { return false }
+        return FileManager.default.fileExists(atPath: (fwPath as NSString).appendingPathComponent("UmlArm64Aot.framework/UmlArm64Aot"))
+    }
+
     private func startFresh(instance: HarmonyInstance) {
         guard let pkg = storage.package(for: instance) else {
             phase = .failed("未找到该模拟器关联的系统包，请重新导入。")
@@ -260,8 +265,8 @@ final class HaritongRuntime {
 
         activeInstance = instance
         consoleText = ""
-        aotLoaded = false
-        stats = HarmonyStats(engineLabel: instance.engineMode == .jit ? "JIT" : "Gadgets")
+        aotLoaded = Self.hasBundledStaticAot
+        stats = HarmonyStats(engineLabel: aotLoaded ? (instance.engineMode == .jit ? "JIT+AOT" : "AOT") : (instance.engineMode == .jit ? "JIT" : "Gadgets"))
         bootStartedForSession = false
         phase = .preparing
 
@@ -333,12 +338,12 @@ final class HaritongRuntime {
         if jitAlreadyPrepared && instance.engineMode != .gadgets {
             engineValue = UInt32(KERNARIUM_RUNTIME_ENGINE_JIT)
             jitAvailable = true
-            stats.engineLabel = "JIT"
+            stats.engineLabel = aotLoaded ? "JIT+AOT" : "JIT"
         } else if instance.engineMode == .gadgets {
             engineValue = UInt32(KERNARIUM_RUNTIME_ENGINE_GADGETS)
-            stats.engineLabel = "Gadgets"
+            stats.engineLabel = aotLoaded ? "AOT" : "Gadgets"
         } else {
-            stats.engineLabel = wantsJitCheck ? "JIT" : "Gadgets"
+            stats.engineLabel = wantsJitCheck ? (aotLoaded ? "JIT+AOT" : "JIT") : (aotLoaded ? "AOT" : "Gadgets")
             if !wantsJitCheck && isAutoEngine {
                 engineValue = UInt32(KERNARIUM_RUNTIME_ENGINE_GADGETS)
             }
@@ -362,16 +367,18 @@ final class HaritongRuntime {
                 if jitState == Int32(KERNARIUM_RUNTIME_JIT_READY) {
                     engineValue = UInt32(KERNARIUM_RUNTIME_ENGINE_JIT)
                     Task { @MainActor [weak self] in
-                        self?.jitAvailable = true
-                        self?.stats.engineLabel = "JIT"
+                        guard let self else { return }
+                        self.jitAvailable = true
+                        self.stats.engineLabel = self.aotLoaded ? "JIT+AOT" : "JIT"
                     }
                 } else {
                     if isAutoEngine {
                         engineValue = UInt32(KERNARIUM_RUNTIME_ENGINE_GADGETS)
                     }
                     Task { @MainActor [weak self] in
-                        self?.jitAvailable = false
-                        self?.stats.engineLabel = "Gadgets"
+                        guard let self else { return }
+                        self.jitAvailable = false
+                        self.stats.engineLabel = self.aotLoaded ? "AOT" : "Gadgets"
                     }
                 }
             }
