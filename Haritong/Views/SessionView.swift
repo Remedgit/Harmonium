@@ -16,7 +16,49 @@ struct SessionView: View {
             Color.black.ignoresSafeArea()
 
             let preset = runtime.activeInstance?.displayPreset ?? runtime.settings.displayPreset
-            if preset.isFoldableDuo {
+            if runtime.isProjectingToExternalDisplay {
+                ZStack {
+                    Color(white: 0.08).ignoresSafeArea()
+                    ExternalTrackpadView(
+                        hardwareInput: runtime.hardwareInputController.input,
+                        controller: runtime.hardwareInputController,
+                        active: !showConsole && !showSettings
+                    )
+                    .ignoresSafeArea()
+
+                    VStack(spacing: 12) {
+                        Image(systemName: "display")
+                            .font(.system(size: 36, weight: .light))
+                            .foregroundStyle(.white.opacity(0.75))
+                        Text("已全屏投放至外接显示器")
+                            .font(.headline)
+                            .foregroundStyle(.white)
+                        Text("\(runtime.activeResolution.width) × \(runtime.activeResolution.height) · 本机屏幕已切换为触控板")
+                            .font(.caption)
+                            .foregroundStyle(.white.opacity(0.65))
+                        HStack(spacing: 10) {
+                            Label(
+                                runtime.hardwareInputController.keyboardConnected ? "外接键盘已连接" : "未接键盘",
+                                systemImage: "keyboard"
+                            )
+                            .foregroundStyle(runtime.hardwareInputController.keyboardConnected ? .green : .white.opacity(0.55))
+                            Label(
+                                runtime.hardwareInputController.mouseConnected ? "外接鼠标已连接" : "触控板模式",
+                                systemImage: "computermouse"
+                            )
+                            .foregroundStyle(runtime.hardwareInputController.mouseConnected ? .green : .cyan)
+                        }
+                        .font(.caption2)
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 6)
+                        .background(.ultraThinMaterial, in: Capsule())
+                        Text("单指移动 · 单指轻点左键 · 双指轻点右键 · 双指滑动滚轮")
+                            .font(.caption2)
+                            .foregroundStyle(.white.opacity(0.45))
+                    }
+                    .allowsHitTesting(false)
+                }
+            } else if preset.isFoldableDuo {
                 GeometryReader { geo in
                     let folded = runtime.isFoldableFolded
                     let fullW = folded ? geo.size.width * (1776.0 / 872.0) : geo.size.width
@@ -28,6 +70,7 @@ struct SessionView: View {
                                 withAnimation(.snappy) { sideKeysOpen = false }
                             }
                         },
+                        hardwareInput: runtime.hardwareInputController.input,
                         hardwareFocus: !showConsole && !showSettings
                     ) { metalView, geometry in
                         runtime.attachDisplayView(metalView, geometry: geometry)
@@ -51,6 +94,7 @@ struct SessionView: View {
                             withAnimation(.snappy) { sideKeysOpen = false }
                         }
                     },
+                    hardwareInput: runtime.hardwareInputController.input,
                     hardwareFocus: !showConsole && !showSettings
                 ) { metalView, geometry in
                     runtime.attachDisplayView(metalView, geometry: geometry)

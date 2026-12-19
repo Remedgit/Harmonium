@@ -10,7 +10,10 @@
 - **增量更新系统分区**：支持直接导入新 `.zip` 覆盖更新现有系统包的只读分区，**完全保留所有模拟器实例的 `userdata.img` 与 `cache.img`**，避免更新镜像时丢失应用数据。
 - **多机型与多模拟器管理**：支持 HarmonyOS 手机版与 PC（2in1）版系统包；多个模拟器实例共享只读系统包，各自拥有独立的 `userdata.img`、`cache.img`、内存/CPU/显示配置与热启动开关。
 - **自定义 `userdata` 容量**：创建或重置模拟器时可选 `8 GB / 16 GB / 32 GB / 64 GB`（采用内置 `SEXT4` 稀疏模板，在 APFS 上按实际写入占用存储空间）。
-- **动态每包 AOT + StikDebug JIT**：支持按系统包动态加载随包附带的 `aot.bin`（含 ArkUI / RenderService / Skia 等核心库），配合 StikDebug JIT 在顶部 HUD 实时显示 `JIT+AOT` 状态；未启用 JIT 时自动回退 Gadgets 引擎。
+- **内置签名 AOT（50 库）+ StikDebug JIT**：支持将 50 个开机与运行期核心库（含 `init`、`samgr`、`bms`、`abilityms`、`sqlite`、`openssl`、`ark_jsruntime`、`stub.an`、`ace_compatible`、`render_service`、`skia` 等）静态封装为 `UmlArm64Aot.framework` 随 App 签名，按需 `mmap` 映射、零加载耗时且省出 ~700 MB 匿名内存；冷启动缩短至约 1 分钟，配合 StikDebug JIT 在顶部 HUD 显示 `JIT+AOT`。
+- **2 GB ZSTD ZRAM Swap 与关机直接重启**：镜像内置 2 GB ZSTD ZRAM Swap（大幅缓解多开应用被 iOS Jetsam 杀后台），并在运行时补齐 HarmonyOS 关机释放逻辑（模拟器内关机后可直接再次开机，无需重启 App）。
+- **外接显示器（DP/USB-C）与键鼠直通（PC 2in1 重点开发中）**：支持外接键盘/鼠标直通进入模拟器，以及连接外接显示器全屏投放运行 HarmonyOS PC（2in1）。
+- **工程记录**：详细调优过程与架构决策见 [docs/ENGINEERING_NOTES.md](docs/ENGINEERING_NOTES.md)。
 - **RAM 休眠热启动**：支持按模拟器开启关闭/挂起时保存当前 RAM，同进程内再次启动约 1–2 秒热恢复。
 - **局域网 HDC 调试（端口 5555）**：默认转发 iPhone 局域网 TCP `5555` 端口至客户机 `hdcd`（`10.0.2.15:5555`），首页与设置页直接显示 `<iPhone-IP>:5555`，Mac 端可执行 `hdc tconn <iPhone-IP>:5555` 无线调试。
 - **可隐藏 HUD 与悬浮侧边工具栏**：顶部性能胶囊（引擎/分辨率/FPS/CPU/内存）支持点击或通过侧边栏一键隐藏；侧边悬浮工具栏可收起至屏幕边缘淡色指示条，兼顾全屏体验。

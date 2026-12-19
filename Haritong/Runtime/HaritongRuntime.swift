@@ -46,6 +46,8 @@ enum HarmonyHardwareKey: UInt16 {
 final class HaritongRuntime {
     let settings: HarmonySettings
     let storage: HarmonyStorage
+    let hardwareInputController = HarmonyHardwareInputController()
+    let externalDisplay = ExternalDisplayManager.shared
 
     private(set) var activeInstance: HarmonyInstance?
     private(set) var phase: HarmonyRunPhase = .idle
@@ -58,6 +60,7 @@ final class HaritongRuntime {
     private(set) var stikDebugInstalled = false
     private(set) var activeResolution: (width: Int, height: Int) = (720, 1560)
     private(set) var isFoldableFolded = false
+    private(set) var isProjectingToExternalDisplay = false
 
     private weak var activeMetalView: GuestMetalView?
     private var bootStartedForSession = false
@@ -311,17 +314,34 @@ final class HaritongRuntime {
         }
 
         let preset = instance.displayPreset
+        let useExternal = externalDisplay.isConnected && externalDisplay.externalMetalView != nil
+        let targetView: GuestMetalView = useExternal ? (externalDisplay.externalMetalView ?? view) : view
+        isProjectingToExternalDisplay = useExternal
+        hardwareInputController.externalDisplayActive = useExternal
+
         let fixed = preset.fixedSize
-        let width = fixed?.width ?? UInt32(max(360, Int(geometry.pixelSize.width) & ~1))
-        let height = fixed?.height ?? UInt32(max(640, Int(geometry.pixelSize.height) & ~1))
-        let dpi: UInt32 = fixed?.dpi ?? (
-            preset == .adaptiveFill
-                ? UInt32(pkg.defaultResolution?.dpi ?? 300)
-                : (preset == .performanceFill ? UInt32(max(160, (pkg.defaultResolution?.dpi ?? 300) * 72 / 100)) : UInt32(geometry.dotsPerInch))
-        )
+        let width: UInt32
+        let height: UInt32
+        let dpi: UInt32
+        let autoResize: UInt32
+        if useExternal {
+            let ext = externalDisplay.recommendedGuestResolution
+            width = ext.width
+            height = ext.height
+            dpi = ext.dpi
+            autoResize = 0
+        } else {
+            width = fixed?.width ?? UInt32(max(360, Int(geometry.pixelSize.width) & ~1))
+            height = fixed?.height ?? UInt32(max(640, Int(geometry.pixelSize.height) & ~1))
+            dpi = fixed?.dpi ?? (
+                preset == .adaptiveFill
+                    ? UInt32(pkg.defaultResolution?.dpi ?? 300)
+                    : (preset == .performanceFill ? UInt32(max(160, (pkg.defaultResolution?.dpi ?? 300) * 72 / 100)) : UInt32(geometry.dotsPerInch))
+            )
+            autoResize = preset.autoResizeGuest ? 1 : 0
+        }
         let memMiB = UInt32(instance.memoryMiB)
         let cpuCount = UInt32(instance.processorCount)
-        let autoResize: UInt32 = preset.autoResizeGuest ? 1 : 0
         activeResolution = (Int(width), Int(height))
         lastAppliedGuestSize = (Int(width), Int(height))
 
@@ -362,10 +382,14 @@ final class HaritongRuntime {
             unsetenv("KERNARIUM_HOST_FORWARD")
         }
 
+        if useExternal {
+            appendConsole("[Haritong] External DP display active: full-screen \(width)x\(height) @ \(dpi) DPI\n")
+        }
         appendConsole("[Haritong] Booting \(instance.name) (\(width)x\(height) @ \(dpi) DPI, \(memMiB) MiB, \(cpuCount) vCPU, userdata \(instance.userdataSize.title))...\n")
+        hardwareInputController.startSession()
         startStatsPolling()
 
-        nonisolated(unsafe) let metalView: MTKView = view
+        nonisolated(unsafe) let metalView: MTKView = targetView
         let thread = Thread { [weak self] in
             if wantsJitCheck {
                 let jitState = kernarium_runtime_loader_prepare_jit(1, memMiB, cpuCount)
@@ -410,6 +434,8 @@ final class HaritongRuntime {
             Task { @MainActor [weak self] in
                 guard let self else { return }
                 self.stopStatsPolling()
+                self.hardwareInputController.stopSession()
+                self.isProjectingToExternalDisplay = false
                 self.foldableResizeTask?.cancel()
                 self.foldableResizeTask = nil
                 self.lastAppliedGuestSize = (0, 0)
